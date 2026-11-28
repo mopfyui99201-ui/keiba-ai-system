@@ -172,5 +172,21 @@ const merged = get('combinedHorses')(documentStub.getElementById('paste-data').v
 t('マージで3頭以上', merged.length >= 3);
 t('手動値が優先', merged.find(h => h.umaban === 2).name === '手動上書き馬');
 
+/* --- AI重み進化（強化学習） --- */
+vm.runInContext("aiWeights = Object.assign({}, AI_WEIGHT_DEFAULTS); weightLog = [];", sandbox);
+__EL__('tr-race').value = 'テスト重賞';
+__EL__('tr-shutuba').value = '1 A馬 3.0\n2 B馬 5.0\n3 C馬 8.0\n4 D穴馬 15.0\n5 E馬 20.0';
+__EL__('tr-result').value = '';
+__EL__('tr-1').value = '4'; __EL__('tr-2').value = '1'; __EL__('tr-3').value = '2';
+__EL__('tr-payout').value = '12000';
+sandbox.runTrainingCheck();
+const wAfter = get('aiWeights');
+const wDefaults = {market:30,bias:15,last3f:15,jockey:5,blood:8,learn:25,include:5,oddsEdge:2};
+t('重みパラメータが進化', Object.keys(wDefaults).some(k => Math.abs(wAfter[k] - wDefaults[k]) > 0.001));
+t('育成レベルが表示', __EL__('evo-level').textContent.includes('Lv.'));
+t('重み進化ログ記録', get('weightLog').length >= 1);
+t('答え合わせ履歴に登録', get('reflections').length >= 1);
+t('重みが次回予想に反映される', get('aiWeights').oddsEdge >= 2);
+
 console.log(`\n=== 結果: ${pass}件PASS / ${fail}件FAIL ===`);
 process.exit(fail ? 1 : 0);

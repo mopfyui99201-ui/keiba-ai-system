@@ -346,3 +346,13 @@ Clineが制限停止。直前の作業は「PyInstaller廃止・純正.appバン
 - `showShutubaMissing`の文言を「自動取得または下の『出馬表コピペ貼付／手動入力』から出走馬を登録してください」に更新
 - index.html：カード②に自動取得ボタン＋#shutuba-auto-status、#manual-editor（ツールバー＋#manual-horse-list）、.mh-*グリッドCSS追加
 - 検証: test_engine 39件/test_app_smoke 38件（未読込警告/手動入力予想/マージ/関数存在を追加）全PASS
+
+## AI重み自動進化（強化学習）システム（2026-11-28 追記3）
+- `ai_engine.js`：`DEFAULT_WEIGHTS{market,bias,last3f,jockey,blood,learn,include,oddsEdge}`を新設しscoreHorsesが `opts.weights` で注入可能に（全スコア項を重みスケール化）。エクスポートにDEFAULT_WEIGHTS追加
+- `app.js`：`aiWeights`(keiba_ai_weights)/`weightLog`(keiba_weight_log)をlocalStorage永続化。runPredictのscoreHorsesへ `weights: aiWeights` を注入
+- `updateWeights`：答え合わせ毎に実際の1-3着馬のbreakdownを場平均と比較し、優位ファクターを+5%・劣位を減衰（0.4x〜2.5xクランプ）。高オッズ(10倍以上)好走時はoddsEdge+4%/market-1.5%の穴妙味ルール。変動>=0.5%のみweightLogへ記録し「枠順・脚質・馬場バイアス +5% UP」形式でフィードバック
+- `recordReflection`：pred.horseData（全頭breakdownスナップショット）から自動進化。windowLastPred/pendingPredsにhorseDataを保存し手動・自動答え合わせ両経路で進化。resultOnlyフラグで出馬表なし結果は的中率集計から除外
+- `runTrainingCheck`：📊タブの「過去レース答え合わせ・AI育成トレーニング」。出馬表貼付（または現在の馬柱）→scoreHorsesでbreakdown生成→recordReflectionで重み進化。`tr-result`の結果テキストから`parseResultTop3`で馬番自動抽出。出馬表なしは結果のみ記録（重み未更新と明記）
+- `evolutionLevel`/`renderEvolutionPanel`：答え合わせ数でLv.1初期AI〜Lv.MAX熟練AI＋XPバー＋8重みのデフォルト比バランスバー＋進化ログ直近5件を📊タブに表示
+- バックアップ：BACKUP_KEYSにkeiba_ai_weights/keiba_weight_log追加、復元時にaiWeights/weightLog再読込
+- 検証: test_engine 39件/test_app_smoke 43件（重み進化・Lv表示・ログ・スコア反映を追加）全PASS、weights注入で順位変動を実測確認

@@ -211,6 +211,16 @@ table.horse-table tr.top1 td { background: rgba(217,180,91,0.07); }
 .mh-row input, .mh-row select { width: 100%; box-sizing: border-box; font-size: 12px; padding: 6px 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; color: var(--txt); }
 .mh-num, .mh-waku { text-align: center; }
 .mh-del { background: #3a1f24 !important; color: #ff9f0a !important; border-color: #5a2a30 !important; font-size: 12px; cursor: pointer; border-radius: 6px; }
+.evo-xp { height: 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; overflow: hidden; margin-bottom: 4px; }
+.evo-xp i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--turf), var(--gold)); transition: width .4s; }
+.evo-w-row { display: grid; grid-template-columns: 110px 1fr 38px; gap: 6px; align-items: center; margin-bottom: 4px; font-size: 10px; }
+.evo-w-label { color: var(--mut); }
+.evo-w-bar { height: 7px; background: var(--bg); border-radius: 4px; overflow: hidden; }
+.evo-w-bar i { display: block; height: 100%; width: 0; background: var(--turf); }
+.evo-w-bar i.up { background: #ffd60a; }
+.evo-w-bar i.down { background: #ff9f0a; }
+.evo-w-val { text-align: right; color: var(--txt); font-weight: 700; }
+.evo-log-item { font-size: 10px; color: var(--mut); border-left: 2px solid var(--line2); padding-left: 6px; margin-bottom: 6px; }
 .history-box, .learn-list { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-top: 10px; font-size: 12px; max-height: 200px; overflow-y: auto; }
 .history-box div, .learn-item { padding: 6px 0; border-bottom: 1px solid #1c3325; color: var(--mut); }
 .learn-item { color: #c8d8cc; }
@@ -601,6 +611,39 @@ canvas { display: block; }
     <div class="stat-box"><div class="s-num" id="stat-count">-</div><div class="s-label">答え合わせ回数</div></div>
     <div class="stat-box wide"><div id="learn-level" style="font-size:13px;font-weight:700;color:var(--turf);margin-bottom:6px;">-</div><div id="pnl-summary" style="font-size:11px;color:var(--mut);">-</div></div>
   </div>
+  <div class="card">
+    <h3>🎯 過去レース答え合わせ・AI育成トレーニング</h3>
+    <p style="font-size:11px;color:var(--mut);margin-bottom:8px;">過去レースの出馬表＋実着順を登録するたび、AIの重み係数が自動進化します（出馬表なしでも結果のみ記録可）。</p>
+    <div class="field"><label>レース名（任意）</label><input type="text" id="tr-race" class="text-input" placeholder="例：菊花賞 / 東京11R"></div>
+    <div class="field"><label>過去レースの出馬表（コピペ・任意：現在の馬柱でも可）</label>
+      <textarea id="tr-shutuba" class="paste-area" style="min-height:80px;" placeholder="馬番 馬名 脚質 上がり3F (騎手) オッズ …"></textarea></div>
+    <div class="field"><label>レース結果テキスト（コピペで馬番自動抽出・任意）</label>
+      <textarea id="tr-result" class="paste-area" style="min-height:60px;" placeholder="結果ページを丸ごと貼り付け…（「1着」「2着」「3着」から馬番を自動抽出）"></textarea></div>
+    <div class="correction-row">
+      <label>1着：</label><input type="text" id="tr-1" placeholder="馬番">
+      <label>2着：</label><input type="text" id="tr-2" placeholder="馬番">
+      <label>3着：</label><input type="text" id="tr-3" placeholder="馬番">
+      <label>払戻：</label><input type="text" id="tr-payout" placeholder="円">
+    </div>
+    <div class="btn-row" style="margin-top:8px;">
+      <button class="btn btn-primary btn-block" onclick="runTrainingCheck()">🧬 答え合わせしてAIを進化させる</button>
+    </div>
+    <div id="tr-status" style="font-size:11px;color:var(--mut);margin-top:6px;white-space:pre-wrap;"></div>
+  </div>
+
+  <div class="card">
+    <h3>🧬 AI育成ステータス（強化学習）</h3>
+    <div id="evo-panel">
+      <div style="font-size:15px;font-weight:700;color:var(--gold-l);" id="evo-level">-</div>
+      <div style="font-size:11px;color:var(--mut);margin:4px 0;" id="evo-count">-</div>
+      <div class="evo-xp"><i id="evo-xpbar"></i></div>
+      <div style="font-size:10px;color:var(--mut);margin-bottom:8px;" id="evo-xptext">-</div>
+      <div id="evo-weights"></div>
+      <h4 style="margin-top:10px;">📜 重み進化ログ（直近5件）</h4>
+      <div id="evo-log"></div>
+    </div>
+  </div>
+
   <div class="card">
     <h3>📈 AI学習度・成長グラフ</h3>
     <canvas id="cv-gauge" style="width:100%;height:90px;"></canvas>

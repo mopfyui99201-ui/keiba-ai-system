@@ -424,8 +424,12 @@ function buildContext(opts) {
  * opts: {boost:{馬番:加点}, include:Set, exclude:Set, topicBoost:{馬番:加点}}
  * 戻り値: スコア降順の配列（score 0-100, breakdown付き, mark付き）
  */
+/* 予想アルゴリズムの重み係数（デフォルト）。答え合わせ学習でlocalStorage側が更新し opts.weights で注入される */
+const DEFAULT_WEIGHTS = { market: 30, bias: 15, last3f: 15, jockey: 5, blood: 8, learn: 25, include: 5, oddsEdge: 2 };
+
 function scoreHorses(horses, ctx, opts) {
   opts = opts || {};
+  const W = Object.assign({}, DEFAULT_WEIGHTS, opts.weights || {});
   const boost = opts.boost || {};
   const topicBoost = opts.topicBoost || {};
   const include = opts.include || new Set();
@@ -451,8 +455,8 @@ function scoreHorses(horses, ctx, opts) {
 
   const ranked = horses.map(h => {
     const bd = {};
-    // 1) 市場支持度 30点
-    const market = 30 * ((1 / Math.max(h.odds || 10, 1.01)) / maxImp);
+    // 1) 市場支持度（重み W.market）
+    const market = W.market * ((1 / Math.max(h.odds || 10, 1.01)) / maxImp);
     bd.market = Math.round(market * 10) / 10;
     // 2) コース/枠/脚質バイアス 最大30点（中央±5→±30、NARは±15程度に抑制）
     const waku = h.waku || h.umaban;
@@ -482,14 +486,14 @@ function scoreHorses(horses, ctx, opts) {
     }
     // バイアス点を30点満点に正規化（おおよそ±6を±30に）
     const biasRaw = (framePts + stylePts + condPts);
-    const bias = Math.max(-15, Math.min(15, biasRaw * 2.2));
+    const bias = Math.max(-W.bias, Math.min(W.bias, biasRaw * 2.2));
     bd.bias = Math.round(bias * 10) / 10;
     // 3) 上がり3F指数 最大15点
     let f3 = 0;
     if (h.last3f > 0) {
       f3 = max3f > min3f
-        ? 15 * (1 - (h.last3f - min3f) / (max3f - min3f))
-        : 15 * Math.max(0, Math.min(1, (46 - h.last3f) / 12));
+        ? W.last3f * (1 - (h.last3f - min3f) / (max3f - min3f))
+        : W.last3f * Math.max(0, Math.min(1, (46 - h.last3f) / 12));
       // NARダートは上がりの重みを半減
       if (ctx.surface === 'dirt' && !ctx.isBanei) f3 *= 0.6;
     }
@@ -498,7 +502,7 @@ function scoreHorses(horses, ctx, opts) {
     let jk = 0;
     if (h.jockey && hitAny(h.jockey, JOCKEY_WORDS)) jk = 3;
     else if (h.jockey) jk = 1;
-    bd.jockey = jk;
+    bd.jockey = Math.round(jk * (W.jockey / 5) * 10) / 10;
     // 5) 血統適性 最大8点
     let blood = 0;
     if (h.sire) {
@@ -508,14 +512,14 @@ function scoreHorses(horses, ctx, opts) {
       if (keys.some(k => SIRE_TABLE[k] && SIRE_TABLE[k].indexOf(h.sire) !== -1)) blood = 8;
       else if (SIRE_WORDS.indexOf(h.sire) !== -1) blood = 2;
     }
-    bd.blood = blood;
-    // 6) 学習ブースト（最大15点）＋ファクタートピックブースト（最大10点）
+    bd.blood = Math.round(blood * (W.blood / 8) * 10) / 10;
+    // 6) 学習ブースト（最大25点相当を重み W.learn でスケール）
     const lb = Math.min(boost[h.umaban] || 0, 5) * 3;
     const tb = Math.min(topicBoost[h.umaban] || 0, 4) * 2.5;
-    bd.learn = Math.round((lb + tb) * 10) / 10;
-    // 生スコア合計（市場30 + バイアス±15 + 上がり15 + 騎手5 + 血統8 + 学習25）
-    h._raw = market + Math.max(-15, Math.min(15, bias)) + f3 + jk + blood + lb + tb +
-      (include.has(h.umaban) ? 5 : 0) + (h.odds >= 15 ? 2 : 0);
+    bd.learn = Math.round((lb + tb) * (W.learn / 25) * 10) / 10;
+    // 生スコア合計
+    h._raw = market + Math.max(-W.bias, Math.min(W.bias, bias)) + f3 + bd.jockey + bd.blood + bd.learn +
+      (include.has(h.umaban) ? W.include : 0) + (h.odds >= 15 ? W.oddsEdge : 0);
     h._bd = bd;
     h._pace = paceBias;
     return h;
@@ -590,7 +594,7 @@ function buildTickets(ranked, mode) {
 /* ================= 公開API ================= */
 const KEIBA_AI = {
   NOISE_WORDS, STRONG_WORDS, FACTORS, FACTOR_ORDER,
-  VENUE_BIAS, DEFAULT_BIAS, SIRE_TABLE, SIRE_WORDS, JOCKEY_WORDS, STYLE_WORDS,
+  VENUE_BIAS, DEFAULT_BIAS, DEFAULT_WEIGHTS, SIRE_TABLE, SIRE_WORDS, JOCKEY_WORDS, STYLE_WORDS,
   isNoise, isResultListing, extractFactors, filterLearning,
   parseHorseLine, parseHorses,
   distBand, bandLabel, venueOf, distOf, buildContext,

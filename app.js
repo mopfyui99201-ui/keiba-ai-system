@@ -63,6 +63,10 @@ let condTrack = '良';
 let condDist = '';
 let condSurf = '';
 let condMode = 'honmei';
+/* AI重み係数（強化学習）：答え合わせ毎に自動進化。デフォルトはエンジン側と同値 */
+const AI_WEIGHT_DEFAULTS = { market: 30, bias: 15, last3f: 15, jockey: 5, blood: 8, learn: 25, include: 5, oddsEdge: 2 };
+let aiWeights = Object.assign({}, AI_WEIGHT_DEFAULTS, loadJSON('keiba_ai_weights', {}));
+let weightLog = loadJSON('keiba_weight_log', []);
 const pct = v => Math.min(100, Math.max(0, Math.round(v)));
 
 /* ---------- 状態保存 ---------- */
@@ -685,7 +689,7 @@ function runPredict() {
     const fboost = factorBoostMap(ctx);
     [cboost, fboost].forEach(m => Object.keys(m).forEach(k => { boost[k] = (boost[k] || 0) + m[k]; }));
     engineRes = KEIBA_AI.scoreHorses(horses, ctx, {
-      boost, topicBoost: {}, include, mode: condMode,
+      boost, topicBoost: {}, include, mode: condMode, weights: aiWeights,
     });
     horses = engineRes.ranked;
     tickets = KEIBA_AI.buildTickets(horses, condMode);
@@ -776,10 +780,12 @@ function runPredict() {
     umatan: [top[0].umaban, top[1].umaban, top[2].umaban],
     sanrenpuku: [top[0].umaban, top[1].umaban, top[2].umaban],
     sanrentan: [top[0].umaban, top[1].umaban, top[2].umaban],
+    /* 強化学習用：全頭のスコア内訳スナップショット（答え合わせ時の重み進化に使用） */
+    horseData: horses.map(h => ({u: h.umaban, s: h.score, o: h.odds, b: h.breakdown || {}})),
   };
   // 答え合わせ待ちとして保留登録（自動照合用）
   pendingPreds = pendingPreds.filter(pp => pp.raceName !== raceName);
-  pendingPreds.push({raceName, venue: windowLastPred.venue, top: windowLastPred.top, budget, date: new Date().toISOString(), tickets: windowLastTickets});
+  pendingPreds.push({raceName, venue: windowLastPred.venue, top: windowLastPred.top, budget, date: new Date().toISOString(), tickets: windowLastTickets, horseData: windowLastPred.horseData});
   if (pendingPreds.length > 30) pendingPreds = pendingPreds.slice(-30);
   saveJSON('keiba_pending_preds', pendingPreds);
 
@@ -1340,6 +1346,103 @@ function answerCheck() {
   }
 }
 /* 予想と実着順を照合して反省学習レコードを保存（手動/自動共通） */
+/* ---------- AI重み進化エンジン（強化学習） ---------- */
+const WEIGHT_LABELS = {
+  market: '市場支持(オッズ)', bias: '枠順・脚質・馬場バイアス', last3f: '上がり3F',
+  jockey: '騎手', blood: '血統', learn: '学習ファクター', oddsEdge: '穴馬妙味',
+};
+const FIELD_KEYS = ['market', 'bias', 'last3f', 'jockey', 'blood', 'learn'];
+function clampWeight(k, v) {
+  const d = AI_WEIGHT_DEFAULTS[k] || 1;
+  return Math.max(d * 0.4, Math.min(d * 2.5, Math.round(v * 100) / 100));
+}
+/* 実際の1-3着馬のスコア内訳を分析し、予想を外した/的中した要因に応じて重みを更新 */
+function updateWeights(horseData, actualTop3, raceName) {
+  if (!horseData || !horseData.length || !actualTop3 || !actualTop3.length) return null;
+  const avg = {};
+  FIELD_KEYS.forEach(k => { avg[k] = horseData.reduce((s, h) => s + ((h.b && h.b[k]) || 0), 0) / horseData.length; });
+  const before = Object.assign({}, aiWeights);
+  const alpha = 0.05;
+  FIELD_KEYS.forEach(k => {
+    let diff = 0, cnt = 0;
+    actualTop3.forEach(u => {
+      const h = horseData.find(x => x.u === u);
+      if (h && h.b) { diff += ((h.b[k] || 0) - avg[k]); cnt++; }
+    });
+    if (!cnt) return;
+    const d = diff / cnt;
+    if (Math.abs(d) < 0.8) return; // 場平均並みなら変化なし
+    const old = aiWeights[k] || AI_WEIGHT_DEFAULTS[k];
+    aiWeights[k] = clampWeight(k, old * (1 + (d > 0 ? 1 : -1) * alpha * Math.min(1.5, Math.abs(d) / 8)));
+  });
+  /* オッズ妙味ルール: 高オッズ馬の好走があれば穴妙味を強化・市場支持を微減 */
+  const longshotHit = actualTop3.some(u => { const h = horseData.find(x => x.u === u); return h && h.o >= 10; });
+  if (longshotHit) {
+    aiWeights.oddsEdge = clampWeight('oddsEdge', (aiWeights.oddsEdge || AI_WEIGHT_DEFAULTS.oddsEdge) * 1.04);
+    aiWeights.market = clampWeight('market', (aiWeights.market || AI_WEIGHT_DEFAULTS.market) * 0.985);
+  }
+  const changes = [];
+  Object.keys(AI_WEIGHT_DEFAULTS).forEach(k => {
+    const o = before[k] || AI_WEIGHT_DEFAULTS[k], n = aiWeights[k];
+    const pctCh = (n - o) / o;
+    if (Math.abs(pctCh) >= 0.005) changes.push({k, pct: Math.round(pctCh * 1000) / 10});
+  });
+  if (!changes.length) return null;
+  weightLog.push({date: new Date().toISOString(), race: raceName || '', changes});
+  if (weightLog.length > 30) weightLog = weightLog.slice(-30);
+  saveJSON('keiba_ai_weights', aiWeights);
+  saveJSON('keiba_weight_log', weightLog);
+  return changes.map(c => WEIGHT_LABELS[c.k] + ' ' + (c.pct > 0 ? '+' : '') + c.pct + '% ' + (c.pct > 0 ? 'UP' : 'DOWN')).join('／');
+}
+/* AI育成レベル：答え合わせ回数と的中率で決定 */
+function evolutionLevel() {
+  const checked = reflections.filter(r => !r.resultOnly);
+  const n = checked.length;
+  const hits = checked.filter(r => r.anyHit).length;
+  const bands = [
+    [40, 'Lv.MAX 熟練AI'], [20, 'Lv.5 円熟AI'], [10, 'Lv.4 達人AI'],
+    [5, 'Lv.3 実戦AI'], [1, 'Lv.2 見習いAI'], [0, 'Lv.1 初期AI'],
+  ];
+  const band = bands.find(b => n >= b[0]);
+  const idx = bands.indexOf(band);
+  const nextMin = idx > 0 ? bands[idx - 1][0] : band[0] + 40;
+  const prog = n >= 40 ? 100 : Math.min(100, Math.round((n - band[0]) / Math.max(1, nextMin - band[0]) * 100));
+  return {lv: band[1], prog, count: n, hits, hitRate: n ? Math.round(hits / n * 100) : 0};
+}
+function renderEvolutionPanel() {
+  const evo = evolutionLevel();
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  set('evo-level', '🧬 ' + evo.lv);
+  set('evo-count', evo.count + 'レース検証済み ／ 的中率 ' + evo.hitRate + '%（' + evo.hits + '/' + evo.count + '）');
+  const bar = document.getElementById('evo-xpbar');
+  if (bar) bar.style.width = evo.prog + '%';
+  set('evo-xptext', '次の進化まで ' + evo.prog + '%');
+  /* 重みバランス：デフォルト比のバー表示 */
+  const wbox = document.getElementById('evo-weights');
+  if (wbox) {
+    wbox.innerHTML = Object.keys(AI_WEIGHT_DEFAULTS).map(k => {
+      const v = aiWeights[k] || AI_WEIGHT_DEFAULTS[k];
+      const d = AI_WEIGHT_DEFAULTS[k];
+      const ratio = Math.round(v / d * 100);
+      const w = Math.min(100, Math.round(ratio * 0.9));
+      const cls = ratio > 105 ? 'up' : ratio < 95 ? 'down' : '';
+      return '<div class="evo-w-row"><span class="evo-w-label">' + esc(WEIGHT_LABELS[k] || k) + '</span>' +
+        '<div class="evo-w-bar"><i class="' + cls + '" style="width:' + w + '%"></i></div>' +
+        '<span class="evo-w-val">' + ratio + '%</span></div>';
+    }).join('');
+  }
+  /* 直近の重み変動ログ */
+  const lbox = document.getElementById('evo-log');
+  if (lbox) {
+    if (!weightLog.length) { lbox.innerHTML = '<p style="font-size:11px;color:var(--mut);">まだ重みの進化記録がありません。答え合わせを実行すると更新されます。</p>'; }
+    else {
+      lbox.innerHTML = weightLog.slice(-5).reverse().map(w =>
+        '<div class="evo-log-item"><span>' + esc(new Date(w.date).toLocaleDateString('ja-JP')) + ' ' + esc(w.race || '') + '</span><br>' +
+        esc(w.changes.map(c => (WEIGHT_LABELS[c.k] || c.k) + ' ' + (c.pct > 0 ? '+' : '') + c.pct + '%').join(' ／ ')) + '</div>'
+      ).join('');
+    }
+  }
+}
 function recordReflection(pred, a1, a2, a3, payout, auto) {
   const invested = pred.budget || 3000;
   const p = pred.top || pred.predTop3 || [];
@@ -1364,6 +1467,7 @@ function recordReflection(pred, a1, a2, a3, payout, auto) {
     race: raceName, venue: pred.venue || venueOfRace(raceName),
     predTop3: p, actualTop3: [a1,a2,a3], invested, payout, profit,
     hits, anyHit, lesson,
+    resultOnly: !!pred.resultOnly,
   };
   reflections.push(rec);
   saveJSON('keiba_reflections', reflections);
@@ -1377,9 +1481,10 @@ function recordReflection(pred, a1, a2, a3, payout, auto) {
   saveJSON('keiba_learnings', learnings);
   predictionsHistory.push({date: new Date().toISOString(), '1st': String(a1), '2nd': String(a2), '3rd': String(a3), tickets: pred.tickets || windowLastTickets, payout, auto: !!auto});
   saveJSON('keiba_predictions', predictionsHistory);
-  renderLearnList(); renderHistory(); renderLearningGraph();
+  renderLearnList(); renderHistory(); renderLearningGraph(); renderEvolutionPanel();
+  const weightFeedback = updateWeights(pred.horseData, [a1, a2, a3], raceName);
   const hitTxt = [hits.umaren && '馬連', hits.umatan && '馬単', hits.sanrenpuku && '3連複', hits.sanrentan && '3連単'].filter(Boolean).join('・') || '不的中';
-  return {rec, hitTxt, profit, lesson};
+  return {rec, hitTxt, profit, lesson, weightFeedback};
 }
 function saveAnswerCheck() {
   const a1 = parseInt(document.getElementById('in-1st').value, 10);
@@ -1392,14 +1497,87 @@ function saveAnswerCheck() {
   const r = recordReflection(pred, a1, a2, a3, payout, false);
   pendingPreds = pendingPreds.filter(pp => pp.raceName !== r.rec.race);
   saveJSON('keiba_pending_preds', pendingPreds);
-  alert((r.rec.anyHit ? '🎉 的中！（' + r.hitTxt + '）' : '😢 不的中') + '\n収支: ' + (r.profit >= 0 ? '+' : '') + r.profit + '円\n💡 ' + r.lesson);
+  const wfb = r.weightFeedback ? '\n🧬 AI重み進化: ' + r.weightFeedback : '';
+  alert((r.rec.anyHit ? '🎉 的中！（' + r.hitTxt + '）' : '😢 不的中') + '\n収支: ' + (r.profit >= 0 ? '+' : '') + r.profit + '円\n💡 ' + r.lesson + wfb +
+    (r.rec.resultOnly ? '\n（結果のみ登録：出馬表なしのため重みは未更新）' : ''));
   ['in-1st','in-2nd','in-3rd','in-payout'].forEach(id => document.getElementById(id).value = '');
 }
+/* ---------- 過去レース答え合わせ・AI育成トレーニング ---------- */
+/* 結果テキストから1-3着の馬番を抽出（「1着 5」「① 5番」等） */
+function parseResultTop3(text) {
+  if (!text) return null;
+  const out = [];
+  const seen = new Set();
+  // 「N着」パターンを出現順に収集
+  const re = /(\d{1,2})\s*着/g;
+  let m;
+  while ((m = re.exec(text)) && out.length < 3) {
+    const u = parseInt(m[1], 10);
+    if (u >= 1 && u <= 18 && !seen.has(u)) { seen.add(u); out.push(u); }
+  }
+  if (out.length >= 3) return out;
+  // 「1-2-3」「1→2→3」「1,2,3」形式
+  const seq = text.match(/(?<!\d)(\d{1,2})\s*[-→,、]\s*(\d{1,2})\s*[-→,、]\s*(\d{1,2})(?!\d)/);
+  if (seq) return [parseInt(seq[1],10), parseInt(seq[2],10), parseInt(seq[3],10)].filter(u => u>=1&&u<=18);
+  return out.length === 3 ? out : null;
+}
+/* トレーニング登録：出馬表（任意・現在の馬柱も可）＋実着順で重みを進化 */
+function runTrainingCheck() {
+  const race = (document.getElementById('tr-race')?.value || '').trim();
+  const shutuba = (document.getElementById('tr-shutuba')?.value || '').trim();
+  const resultText = (document.getElementById('tr-result')?.value || '').trim();
+  let a1 = parseInt(document.getElementById('tr-1')?.value, 10);
+  let a2 = parseInt(document.getElementById('tr-2')?.value, 10);
+  let a3 = parseInt(document.getElementById('tr-3')?.value, 10);
+  const payout = parseInt((document.getElementById('tr-payout')?.value || '0').replace(/[^\d]/g, ''), 10) || 0;
+  // 結果テキストから馬番を自動補完
+  if (resultText) {
+    const parsed = parseResultTop3(resultText);
+    if (parsed) { if (!a1) a1 = parsed[0]; if (!a2) a2 = parsed[1]; if (!a3) a3 = parsed[2]; }
+  }
+  if (!(a1 > 0 && a2 > 0 && a3 > 0)) { alert('1着〜3着の馬番を入力してください（結果テキストを貼れば自動抽出も可能です）'); return; }
+  const status = document.getElementById('tr-status');
+  const say = m => { if (status) status.textContent = m; };
+
+  /* 出馬表の取得：専用欄 → 現在読み込み中の馬柱 → なし（結果のみ） */
+  let horses = [], horseData = null, predTop = [];
+  if (shutuba) {
+    horses = parseHorses(shutuba);
+    if (horses.length >= 3 && window.KEIBA_AI && KEIBA_AI.scoreHorses) {
+      const venue = venueOfRace(race) || '';
+      const distMap = {'短距離':'s','マイル':'m','中距離':'l','長距離':'l'};
+      const ctx = KEIBA_AI.buildContext({raceName: race, venue: venue || undefined, distBand: distMap[condDist] || '', surface: condSurf || '', trackCond: condTrack});
+      const res = KEIBA_AI.scoreHorses(horses, ctx, {boost: {}, topicBoost: {}, include: new Set(), mode: condMode, weights: aiWeights});
+      horseData = res.ranked.map(h => ({u: h.umaban, s: h.score, o: h.odds, b: h.breakdown || {}}));
+      predTop = res.ranked.slice(0, 3).map(h => h.umaban);
+    }
+  } else if (windowLastPred && windowLastPred.horseData && windowLastHorses.length >= 3) {
+    horseData = windowLastPred.horseData;
+    predTop = windowLastPred.top || [];
+    say('現在読み込み中の出馬表を使用します');
+  }
+  const hasShutuba = horseData && horseData.length >= 3;
+  const pred = {
+    raceName: race || '(過去レース)', venue: venueOfRace(race) || '',
+    top: predTop, budget: 3000, tickets: '',
+    horseData: hasShutuba ? horseData : undefined,
+    resultOnly: !hasShutuba,
+  };
+  const r = recordReflection(pred, a1, a2, a3, payout, false);
+  const msg = (r.rec.anyHit ? '🎉 的中！（' + r.hitTxt + '）' : (r.rec.resultOnly ? '📝 結果を登録' : '😢 不的中')) +
+    '\n収支: ' + (r.profit >= 0 ? '+' : '') + r.profit + '円' +
+    (r.weightFeedback ? '\n🧬 AI重み進化: ' + r.weightFeedback : '') +
+    (r.rec.resultOnly ? '\n（出馬表なし：成績のみ記録・重みは未更新。育成には出馬表の貼付が必要です）' : '');
+  say(msg.replace(/\n/g, ' '));
+  alert(msg);
+  renderEvolutionPanel();
+}
 function pnlSummary() {
-  const invested = reflections.reduce((s,r) => s + (r.invested || 0), 0);
-  const payout = reflections.reduce((s,r) => s + (r.payout || 0), 0);
-  const hits = reflections.filter(r => r.anyHit).length;
-  const n = reflections.length;
+  const checked = reflections.filter(r => !r.resultOnly);
+  const invested = checked.reduce((s,r) => s + (r.invested || 0), 0);
+  const payout = checked.reduce((s,r) => s + (r.payout || 0), 0);
+  const hits = checked.filter(r => r.anyHit).length;
+  const n = checked.length;
   return {
     invested, payout, profit: payout - invested,
     hitRate: pct(n ? hits / n * 100 : 0),
@@ -1722,6 +1900,7 @@ function renderStatsPanel() {
   const sp = document.getElementById('stat-profit');
   if (sp) sp.className = 's-num ' + (pnl.profit >= 0 ? 'plus' : 'minus');
   set('stat-count', pnl.count ? pnl.count + '件' : '-');
+  renderEvolutionPanel();
   const box = document.getElementById('reflect-list');
   if (!box) return;
   if (!reflections.length) {
@@ -1760,10 +1939,10 @@ function renderLearningGraph() {
 }
 
 /* ---------- バックアップ（書き出し／復元） ---------- */
-const BACKUP_KEYS = ['keiba_learnings','keiba_predictions','keiba_reflections','keiba_ext_news','keiba_station_items','keiba_venue_data','keiba_venue_toggles'];
+const BACKUP_KEYS = ['keiba_learnings','keiba_predictions','keiba_reflections','keiba_ext_news','keiba_station_items','keiba_venue_data','keiba_venue_toggles','keiba_ai_weights','keiba_weight_log'];
 function exportBackup() {
   const data = {};
-  BACKUP_KEYS.forEach(k => { data[k] = loadJSON(k, k.includes('venue_toggles') ? {} : []); });
+  BACKUP_KEYS.forEach(k => { data[k] = loadJSON(k, k.includes('venue_toggles') || k === 'keiba_ai_weights' ? {} : []); });
   data._exported_at = new Date().toISOString();
   const json = JSON.stringify(data);
   const area = document.getElementById('backup-area');
@@ -1782,8 +1961,10 @@ function applyBackup(data) {
   reflections = loadJSON('keiba_reflections', []);
   stationItems = loadJSON('keiba_station_items', []);
   extNews = loadJSON('keiba_ext_news', []);
+  aiWeights = Object.assign({}, AI_WEIGHT_DEFAULTS, loadJSON('keiba_ai_weights', {}));
+  weightLog = loadJSON('keiba_weight_log', []);
   buildVenues(); renderFavorites(); renderHistory(); renderLearnList();
-  populateQuickSelect(); renderLearningGraph(); onLearnCategoryChange();
+  populateQuickSelect(); renderLearningGraph(); renderEvolutionPanel(); onLearnCategoryChange();
   alert('✅ 復元しました（' + (data._exported_at || '日時不明') + ' のデータ）');
 }
 function importBackup() {
@@ -1921,7 +2102,7 @@ function autoCheckPending() {
     const byRank = r => (e.find(x => x.rank === r) || {}).umaban;
     const a1 = byRank(1), a2 = byRank(2), a3 = byRank(3);
     if (!(a1 > 0 && a2 > 0 && a3 > 0)) { remain.push(pp); return; }
-    recordReflection({raceName: pp.raceName, venue: pp.venue, top: pp.top, budget: pp.budget, tickets: pp.tickets}, a1, a2, a3, 0, true);
+    recordReflection({raceName: pp.raceName, venue: pp.venue, top: pp.top, budget: pp.budget, tickets: pp.tickets, horseData: pp.horseData}, a1, a2, a3, 0, true);
     resolved++;
   });
   pendingPreds = remain;
