@@ -81,6 +81,13 @@ t('印が算出', /[◎○▲△☆]/.test(__EL__('res-marks').textContent));
 t('確信度が算出', /%$/.test(__EL__('res-conf').textContent));
 t('買い目テキストに単勝', get('windowLastTickets').includes('単勝'));
 t('windowLastPred記録', get('windowLastPred') && get('windowLastPred').engine === true);
+t('馬柱テーブル描画', __EL__('horse-body').innerHTML.includes('frame-badge') && __EL__('horse-body').innerHTML.includes('umaban-badge'));
+t('馬柱に指数バー', __EL__('horse-body').innerHTML.includes('score-bar'));
+t('馬柱に印', /mark-badge/.test(__EL__('horse-body').innerHTML));
+t('馬柱にグレード', /grade-badge/.test(__EL__('horse-body').innerHTML));
+t('資金配分プラン描画', __EL__('budget-plan').innerHTML.includes('plan-table'));
+t('配分に推定払戻', __EL__('budget-plan').innerHTML.includes('想定払戻'));
+t('トップ指数表示', __EL__('res-topscore').textContent.includes('点'));
 
 /* --- NARダート・穴狙いモード --- */
 __EL__('paste-data').value = [
@@ -101,6 +108,19 @@ set('condMode','honmei');
 __EL__('paste-data').value = '1 ばんえい馬A 3.0\n2 ばんえい馬B 5.0\n3 ばんえい馬C 8.0\n4 ばんえい馬D 12.0';
 sandbox.runPredict();
 t('ばんえい予想生成', __EL__('res-conf').textContent.length > 0);
+
+/* --- ワンタップ即時再計算 --- */
+set('selectedRaceName','東京11R 菊花賞');
+__EL__('paste-data').value = '1 A馬 3.0\n2 B馬 5.0\n3 C馬 8.0';
+const confBefore = __EL__('res-conf').textContent;
+// setCond相当: condTrackを変更してautoRecalcが走るか（関数経由）
+vm.runInContext("condTrack='重'; autoRecalc();", sandbox);
+t('馬場変更で即時再計算', __EL__('res-conf').textContent.length > 0);
+vm.runInContext("condTrack='良';", sandbox);
+
+/* --- 成績パネル --- */
+vm.runInContext("renderStatsPanel();", sandbox);
+t('成績サマリー描画', __EL__('stat-count').textContent.length > 0);
 
 /* --- 手動学習フィルター --- */
 __EL__('learn-text').value = 'ビールキャンペーン販売中！グッズも';

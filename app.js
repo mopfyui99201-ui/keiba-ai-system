@@ -51,6 +51,8 @@ let learnings = [];
 let latestData = null;
 let windowLastTickets = '';
 let windowLastPred = null;
+let windowLastHorses = [];
+let windowLastTicketsObj = null;
 let selectedRaceName = '';
 let editingLearnIndex = -1;
 let reflections = [];
@@ -71,23 +73,25 @@ function saveJSON(key, val) { localStorage.setItem(key, JSON.stringify(val)); }
 
 /* ---------- 画面遷移（ホーム＋各専用画面） ---------- */
 const SCREEN_TITLES = {
-  home: '', events: '大型イベント', jra: '中央競馬', nar: '地方競馬',
-  banei: '特殊競馬', predict: 'AI予想・買い目', learn: '学習の記録',
+  predict: '予想・買い目', learn: '学習ファクター', stats: '成績・グラフ',
 };
 function setTab(tab) {
-  tab = tab || 'home';
+  tab = tab || 'predict';
+  if (tab === 'home' || tab === 'events' || tab === 'jra' || tab === 'nar' || tab === 'banei') tab = 'predict';
   document.querySelectorAll('.tab-panel').forEach(p => {
     p.classList.toggle('active', p.id === 'panel-' + tab);
   });
-  const isHome = (tab === 'home');
+  document.querySelectorAll('.tab-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.tab === tab);
+  });
   const back = document.getElementById('back-btn');
-  if (back) back.style.display = isHome ? 'none' : 'inline-block';
+  if (back) back.style.display = 'none';
   const sub = document.getElementById('app-sub');
-  if (sub) sub.textContent = isHome ? '' : (SCREEN_TITLES[tab] || '');
-  if (tab === 'learn') renderLearningGraph();
+  if (sub) sub.textContent = SCREEN_TITLES[tab] || '';
+  if (tab === 'stats') { renderStatsPanel(); renderLearningGraph(); }
   window.scrollTo({top: 0});
 }
-function goHome() { setTab('home'); }
+function goHome() { setTab('predict'); }
 function toggleManual() {
   const el = document.getElementById('manual-overlay');
   if (el) el.style.display = el.style.display === 'none' ? 'block' : 'none';
@@ -504,11 +508,13 @@ function setCond(group, btn) {
   if (group === 'track') condTrack = v;
   else if (group === 'surf') condSurf = v; // '' = 自動判定
   else condDist = v;
+  autoRecalc(); // ワンタップ即時再計算
 }
 function setBetMode(btn) {
   document.querySelectorAll('#cond-mode .pill').forEach(p => p.classList.remove('active'));
   btn.classList.add('active');
   condMode = btn.dataset.v || 'honmei';
+  autoRecalc();
 }
 
 /* ---------- 予想ロジック ---------- */
@@ -743,6 +749,7 @@ function runPredict() {
   document.getElementById('res-conf').textContent = conf + '%';
   document.getElementById('res-stars').textContent = starStr(conf);
   const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  setTxt('res-topscore', horses.length ? (horses[0].score != null ? horses[0].score + '点（' + horses[0].umaban + '番 ' + (horses[0].name || '') + '）' : '-') : '-');
   setTxt('res-marks', marksTxt);
   setTxt('res-tansho', tanshoTxt);
   setTxt('res-ticket', t1);
@@ -783,6 +790,126 @@ function runPredict() {
   pendingPreds.push({raceName, venue: windowLastPred.venue, top: windowLastPred.top, budget, date: new Date().toISOString(), tickets: windowLastTickets});
   if (pendingPreds.length > 30) pendingPreds = pendingPreds.slice(-30);
   saveJSON('keiba_pending_preds', pendingPreds);
+
+  /* 馬柱・資金配分プラン描画 */
+  windowLastHorses = horses;
+  windowLastTicketsObj = tickets;
+  renderHorseTable(horses);
+  renderBudgetPlan(budget);
+}
+
+/* ---------- 馬柱（出走馬一覧）＆資金配分プラン ---------- */
+// JRA公式枠色（1-8枠）＋拡張色
+const FRAME_COLORS = {
+  1: ['#f2f2f2', '#333'], 2: ['#1c1c1c', '#888'], 3: ['#d64545', '#fff'],
+  4: ['#3a7bd5', '#fff'], 5: ['#e0b53f', '#333'], 6: ['#e08a3c', '#fff'],
+  7: ['#3f9e5c', '#fff'], 8: ['#b85c8f', '#fff'],
+};
+function frameColor(waku) {
+  const c = FRAME_COLORS[waku] || ['#5a6a62', '#fff'];
+  return c;
+}
+function gradeOf(score) {
+  if (score == null) return '-';
+  if (score >= 85) return 'S';
+  if (score >= 70) return 'A';
+  if (score >= 55) return 'B';
+  return 'C';
+}
+function styleChip(style) {
+  const map = {'逃げ':'逃','先行':'先','差し':'差','追込':'追','追い込み':'追','番手':'先','自在':'自'};
+  const v = map[style] || (style ? style.slice(0,1) : '—');
+  const cls = style === '逃げ' || style === '先行' ? 'style-逃げ' : style === '差し' ? 'style-差し' : style === '追込' || style === '追い込み' ? 'style-追込' : '';
+  return '<span class="style-chip ' + cls + '">' + esc(v) + '</span>';
+}
+function markBadge(mark) {
+  if (!mark) return '<span style="color:#3d5a48;">-</span>';
+  return '<span class="mark-badge mark-' + esc(mark) + '">' + esc(mark) + '</span>';
+}
+/* 出走馬を指数降順の馬柱テーブルで描画 */
+function renderHorseTable(horses) {
+  const body = document.getElementById('horse-body');
+  if (!body) return;
+  if (!horses || !horses.length) {
+    body.innerHTML = '<tr><td colspan="8" style="color:var(--mut);padding:14px;">予想を実行すると出走馬が表示されます</td></tr>';
+    return;
+  }
+  const hasEngine = horses.some(h => h.score != null && h.score > 1.5);
+  const sorted = horses.slice().sort((a, b) => (b.score || 0) - (a.score || 0));
+  body.innerHTML = sorted.map((h, i) => {
+    const waku = h.waku || h.umaban;
+    const fc = frameColor(waku);
+    const score = h.score != null ? (hasEngine ? Math.round(h.score) : Math.round(h.score * 100)) : null;
+    const pctW = score != null ? Math.max(4, Math.min(100, score)) : 0;
+    const mark = h.mark || (i === 0 ? '◎' : i === 1 ? '○' : i === 2 ? '▲' : i <= 4 ? '△' : '');
+    const grade = hasEngine ? gradeOf(h.score) : '-';
+    const gradeCls = 'grade-' + grade;
+    return '<tr' + (i === 0 ? ' class="top1"' : '') + '>' +
+      '<td><span class="frame-badge" style="background:' + fc[0] + ';color:' + fc[1] + ';border-color:' + fc[1] + ';">' + waku + '</span></td>' +
+      '<td><span class="umaban-badge">' + h.umaban + '</span></td>' +
+      '<td style="text-align:left;"><div class="horse-name">' + esc(h.name || ('馬番' + h.umaban)) + '</div>' +
+      '<div class="horse-sub">' + esc(h.jockey || '騎手不明') + (h.sire ? ' ・父:' + esc(h.sire) : '') + (h.last3f ? ' ・上3F:' + h.last3f : '') + '</div></td>' +
+      '<td>' + styleChip(h.style || '') + '</td>' +
+      '<td><div class="score-bar"><i style="width:' + pctW + '%"></i></div><div class="score-num" style="text-align:center;margin-top:2px;">' + (score != null ? score : '—') + '</div></td>' +
+      '<td>' + markBadge(mark) + '</td>' +
+      '<td><span class="grade-badge ' + gradeCls + '">' + grade + '</span></td>' +
+      '<td style="font-weight:700;color:var(--gold-l);">' + (h.odds ? h.odds.toFixed(1) : '—') + '</td>' +
+      '</tr>';
+  }).join('');
+}
+/* 券種ごとの推定オッズ（馬オッズの積×券種係数） */
+function comboOdds(nums, type) {
+  const factor = {tansho: 1.0, umaren: 0.72, wide: 0.5, umatan: 0.85, sanren: 0.38}[type] || 0.6;
+  let p = factor;
+  nums.forEach(u => {
+    const h = (windowLastHorses || []).find(x => x.umaban === u);
+    p *= h && h.odds ? h.odds : 8;
+  });
+  return Math.max(1.1, Math.round(p * 10) / 10);
+}
+/* 資金配分プラン：券種ウェイト→点数按分→100円単位→推定払戻 */
+function renderBudgetPlan(budget) {
+  const box = document.getElementById('budget-plan');
+  if (!box) return;
+  const tk = windowLastTicketsObj;
+  const B = Math.max(100, budget || 3000);
+  if (!tk) { box.innerHTML = '<p style="font-size:11px;color:var(--mut);">' + (windowLastHorses.length ? 'この予想では詳細買い目プランを生成できません（出馬表データを貼り付けると利用できます）' : '予想実行後に券種別の最適配分と想定払戻を表示します') + '</p>'; return; }
+  const isAna = condMode === 'ana', isHyb = condMode === 'hybrid';
+  const weights = isAna ? {tansho:.10, umaren:.28, wide:.34, sanren:.28}
+    : isHyb ? {tansho:.15, umaren:.25, wide:.28, sanren:.32}
+    : {tansho:.15, umaren:.25, wide:.25, sanren:.35};
+  const types = [
+    {key:'tansho', label:'単勝', combos: (tk.tansho || []).map(u => [u])},
+    {key:'umaren', label:'馬連', combos: (tk.umaren || []).map(s => s.split('-').map(Number))},
+    {key:'wide',   label:'ワイド', combos: (tk.wide || []).map(s => s.split('-').map(Number))},
+    {key:'sanren', label:'3連複', combos: (tk.sanrenpuku || []).map(s => s.split(',').map(Number))},
+  ].filter(t => t.combos.length);
+  const totalPts = types.reduce((s, t) => s + t.combos.length, 0);
+  let allocated = 0;
+  const rows = types.map((t, i) => {
+    const typeBudget = Math.round(B * weights[t.key] / 100) * 100;
+    const perPoint = t.combos.length ? Math.max(100, Math.floor(typeBudget / t.combos.length / 100) * 100) : 0;
+    const actual = perPoint * t.combos.length;
+    allocated += actual;
+    const repOdds = comboOdds(t.combos[0], t.key);
+    return {label: t.label, points: t.combos.length, amount: actual, per: perPoint, odds: repOdds, payout: perPoint * repOdds, last: i === types.length - 1};
+  });
+  // 端数は単勝へ
+  const diff = B - allocated;
+  if (rows.length && diff > 0) { rows[0].amount += diff; rows[0].payout = rows[0].per * rows[0].odds; }
+  const html = '<table class="plan-table"><thead><tr><th>券種</th><th>点数</th><th>配分</th><th>1点</th><th>推定オッズ</th><th>想定払戻/点</th></tr></thead><tbody>' +
+    rows.map(r => '<tr><td><b>' + r.label + '</b></td><td>' + r.points + '点</td><td>' + r.amount.toLocaleString() + '円</td><td>' + r.per.toLocaleString() + '円</td><td>' + r.odds.toFixed(1) + '倍</td><td style="color:var(--turf);font-weight:700;">' + Math.round(r.payout).toLocaleString() + '円</td></tr>').join('') +
+    '<tr class="total"><td>合計</td><td>' + totalPts + '点</td><td>' + B.toLocaleString() + '円</td><td colspan="3" style="font-size:10px;color:var(--mut);">※推定オッズは馬オッズ積×券種係数の目安</td></tr>' +
+    '</tbody></table>';
+  box.innerHTML = html;
+}
+/* 条件変更時の即時再計算（レース選択済み or 出馬表入力済みのときだけ） */
+function autoRecalc() {
+  try {
+    const raw = document.getElementById('paste-data');
+    const hasData = raw && raw.value && raw.value.trim().length > 3;
+    if (selectedRaceName || hasData) runPredict();
+  } catch (e) { /* 再計算失敗は無視 */ }
 }
 
 /* ---------- 買い目コピー・結果記録 ---------- */
@@ -1344,6 +1471,34 @@ function drawTrend(cv) {
   ctx.fillText(pts[pts.length - 1].x, w - pad, h - 4);
   ctx.fillStyle = '#0a84ff'; ctx.font = 'bold 11px sans-serif';
   ctx.fillText('累計 ' + cum + '件', w - pad - 30, pad + 4);
+}
+/* ---------- 成績ダッシュボード ---------- */
+function renderStatsPanel() {
+  const pnl = pnlSummary();
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  set('stat-hitrate', pnl.count ? pnl.hitRate + '%' : '-');
+  set('stat-recovery', pnl.count ? pnl.recovery + '%' : '-');
+  set('stat-profit', pnl.count ? (pnl.profit >= 0 ? '+' : '') + pnl.profit.toLocaleString() + '円' : '-');
+  const sp = document.getElementById('stat-profit');
+  if (sp) sp.className = 's-num ' + (pnl.profit >= 0 ? 'plus' : 'minus');
+  set('stat-count', pnl.count ? pnl.count + '件' : '-');
+  const box = document.getElementById('reflect-list');
+  if (!box) return;
+  if (!reflections.length) {
+    box.innerHTML = '<p style="font-size:11px;color:var(--mut);">まだ答え合わせデータがありません</p>';
+    return;
+  }
+  box.innerHTML = reflections.slice(-10).reverse().map(r => {
+    const hitTxt = [r.hits && r.hits.umaren && '馬連', r.hits && r.hits.umatan && '馬単', r.hits && r.hits.sanrenpuku && '3連複', r.hits && r.hits.sanrentan && '3連単'].filter(Boolean).join('・');
+    return '<div class="reflect-item">' +
+      '<div class="r-head"><span>' + esc(r.race || '-') + '</span>' +
+      '<span class="hit-badge ' + (r.anyHit ? 'yes' : 'no') + '">' + (r.anyHit ? '的中 ' + hitTxt : '不的中') + '</span></div>' +
+      '<div class="r-meta">実着順 ' + (r.actualTop3 || []).join('→') + '着 ／ 予想 ' + (r.predTop3 || []).join('→') +
+      ' ／ ' + (r.profit >= 0 ? '+' : '') + (r.profit || 0).toLocaleString() + '円' +
+      (r.venue ? ' ／ ' + esc(r.venue) : '') + ' ／ ' + esc(new Date(r.date).toLocaleDateString('ja-JP')) + '</div>' +
+      (r.lesson ? '<div class="r-meta" style="color:var(--gold-l);">💡 ' + esc(r.lesson) + '</div>' : '') +
+      '</div>';
+  }).join('');
 }
 function renderLearningGraph() {
   const stats = learnStats();

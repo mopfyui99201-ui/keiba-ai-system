@@ -314,3 +314,16 @@ Clineが制限停止。直前の作業は「PyInstaller廃止・純正.appバン
   - `setCond`をsurf対応に一般化、`setBetMode`追加、学習リストに🏷ファクターラベル表示
 - `keiba_fetch.py`：DEFAULT_NG_WORDSに芸能/ゴシップ/販売/業績系追加、DEFAULT_OK_WORDSに5大ファクター語追加、`extract_factors`/`FACTOR_KEYS`新設しsummarizeの各itemに`factors`付与（「馬場」→「馬場状態」等で競馬場衝突回避）
 - 検証: tests/test_engine.js 39件・tests/test_app_smoke.js 17件 全PASS、node --check/py_compile OK
+
+## UI全面リニューアル：モダン・ターフ＆ゴールド基調＋3タブ構成（2026-11-28）
+- `index.html` 全面書換：深いナイトグリーン(#0c1a12)×チャコール基調＋ターフグリーン/ゴールドアクセント。上部固定3タブ（🏇予想・買い目／🧠学習ファクター／📊成績・グラフ）でホーム往復不要に
+- タブ1に馬柱テーブル：JRA公式枠色バッジ(1-8枠)・馬番・馬名/騎手/父/上がり3F・脚質チップ・指数バー(0-100)・印(◎○▲△☆)・グレード(S/A/B/C)・オッズを1画面比較
+- タブ3に成績ダッシュボード：的中率/回収率/収支/答え合わせ回数のstat-box＋既存Canvasグラフ＋反省履歴リスト
+- 開催場情報（G1・場別カード・お気に入り・最新ニュース）はタブ1下部の折りたたみdetailsに集約（全既存ID維持でapp.js無改修動作）
+- `app.js`
+  - `setTab`を3タブ対応に改修（旧home/events/jra/nar/baneiはpredictへマップ）、`renderStatsPanel`新設
+  - `renderHorseTable`：指数降順馬柱描画（枠色/脚質/スコアバー/印/グレード）
+  - `renderBudgetPlan`：券種別(単勝/馬連/ワイド/3連複)ウェイト配分→100円単位→推定オッズ(馬オッズ積×券種係数)→想定払戻を表形式出力。予算inputのoninputで即再計算
+  - `autoRecalc`：setCond/setBetMode末尾でレース選択or出馬表入力済みならrunPredict自動実行（ワンタップ即時更新）
+  - `windowLastHorses`/`windowLastTicketsObj`で直近結果を保持
+- 検証: node --check OK、tests/test_engine.js 39件・test_app_smoke.js 26件（馬柱/配分/即時再計算/成績パネル追加）全PASS

@@ -5,192 +5,271 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>競馬AI予想 - Elizabeth</title>
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#1e1e1e">
+<meta name="theme-color" content="#0c1a12">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="競馬AI予想">
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
 * { margin: 0; padding: 0; box-sizing: border-box; }
-body { font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif; background: #1e1e1e; color: #ffffff; line-height: 1.5; padding: 12px; }
-.app-container { max-width: 560px; margin: 0 auto; }
+:root {
+  --bg: #0c1a12; --bg2: #101f16; --panel: #14261c; --panel2: #182e22;
+  --line: #274434; --line2: #2f5240;
+  --turf: #35b06f; --turf-d: #1f7a4c; --gold: #d9b45b; --gold-l: #f0d089;
+  --txt: #eef5ee; --mut: #8fae97; --red: #ff6b6b; --blue: #64d2ff;
+}
+body { font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif; background: radial-gradient(120% 80% at 50% -10%, #14301f 0%, var(--bg) 55%); color: var(--txt); line-height: 1.5; padding: 10px 12px 40px; }
+.app-container { max-width: 620px; margin: 0 auto; }
 
-.app-bar { background: #16181d; border: 1px solid #2c2f36; border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; display: flex; align-items: center; gap: 10px; position: sticky; top: 8px; z-index: 10; }
-.back-btn { display: none; padding: 7px 12px; background: #2d2f36; border: 1px solid #3e3e42; border-radius: 8px; color: #64d2ff; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
-.back-btn:hover { background: #3e3e42; }
-.app-title { flex: 1; text-align: center; font-size: 16px; font-weight: 700; color: #ffffff; }
-.app-sub { font-size: 11px; color: #0a84ff; font-weight: 600; min-width: 60px; text-align: right; }
+.app-bar { background: linear-gradient(160deg, #1a2f23, #122018); border: 1px solid var(--line2); border-radius: 16px; padding: 12px 14px; margin-bottom: 10px; display: flex; align-items: center; gap: 10px; position: sticky; top: 8px; z-index: 20; box-shadow: 0 4px 18px rgba(0,0,0,0.4); }
+.back-btn { display: none; padding: 7px 12px; background: var(--panel2); border: 1px solid var(--line2); border-radius: 8px; color: var(--gold-l); font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.back-btn:hover { background: #22392b; }
+.app-title { flex: 1; text-align: center; font-size: 16px; font-weight: 700; color: var(--gold-l); letter-spacing: .5px; }
+.app-title::before { content: '🏇 '; }
+.app-sub { font-size: 11px; color: var(--turf); font-weight: 600; min-width: 60px; text-align: right; }
 
-.menu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
-.menu-card { background: linear-gradient(160deg, #2b2f3a 0%, #23262e 100%); border: 1px solid #3a3f4d; border-radius: 16px; padding: 18px 10px; text-align: center; cursor: pointer; transition: transform 0.12s, border-color 0.12s, box-shadow 0.12s; }
-.menu-card:hover { transform: translateY(-2px); border-color: #0a84ff; box-shadow: 0 6px 18px rgba(10,132,255,0.15); }
-.menu-card:active { transform: scale(0.97); }
-.menu-card .m-emoji { font-size: 30px; display: block; margin-bottom: 6px; }
-.menu-card .m-name { font-size: 14px; font-weight: 700; color: #ffffff; }
-.menu-card .m-desc { font-size: 10px; color: #8e8e93; margin-top: 3px; line-height: 1.4; }
-.screen-title { font-size: 18px; font-weight: 700; color: #ffffff; margin: 4px 2px 12px; display: flex; align-items: center; gap: 8px; }
-.screen-title .st-badge { font-size: 11px; font-weight: 600; color: #0a84ff; background: rgba(10,132,255,0.12); border: 1px solid rgba(10,132,255,0.35); padding: 3px 8px; border-radius: 20px; }
+/* 上部固定タブ */
+.tab-bar { position: sticky; top: 66px; z-index: 19; display: flex; gap: 6px; margin-bottom: 10px; background: rgba(12,26,18,0.92); backdrop-filter: blur(8px); padding: 6px; border: 1px solid var(--line); border-radius: 14px; }
+.tab-btn { flex: 1; padding: 10px 4px; border: none; border-radius: 10px; background: transparent; color: var(--mut); font-size: 12px; font-weight: 700; cursor: pointer; transition: all .15s; white-space: nowrap; }
+.tab-btn.active { background: linear-gradient(160deg, var(--turf-d), #175c39); color: #fff; box-shadow: 0 3px 10px rgba(53,176,111,0.3); }
+.tab-btn:active { transform: scale(0.97); }
 
 .tab-panel { display: none; margin-bottom: 12px; }
 .tab-panel.active { display: block; }
 
-.card { background: #25282f; border: 1px solid #343945; border-radius: 16px; padding: 14px; margin-bottom: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.25); }
-.card h3 { font-size: 13px; color: #0a84ff; margin-bottom: 8px; }
-.card h4 { font-size: 12px; color: #ff9f0a; margin: 10px 0 6px; }
+.card { background: linear-gradient(165deg, var(--panel2), var(--panel)); border: 1px solid var(--line); border-radius: 16px; padding: 14px; margin-bottom: 12px; box-shadow: 0 3px 12px rgba(0,0,0,0.3); }
+.card h3 { font-size: 13px; color: var(--gold); margin-bottom: 8px; letter-spacing: .3px; }
+.card h3::before { content: '◆ '; color: var(--turf); }
+.card h4 { font-size: 12px; color: var(--gold-l); margin: 10px 0 6px; }
+.screen-title { font-size: 18px; font-weight: 800; color: var(--gold-l); margin: 4px 2px 12px; display: flex; align-items: center; gap: 8px; }
+.screen-title .st-badge { font-size: 11px; font-weight: 600; color: var(--turf); background: rgba(53,176,111,0.12); border: 1px solid rgba(53,176,111,0.4); padding: 3px 8px; border-radius: 20px; }
 
+/* 開催場・ビッグレース */
 .g1-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.g1-card { background: #252526; border: 1px solid #3e3e42; border-radius: 8px; padding: 10px; }
-.g1-card .g1-name { font-size: 12px; font-weight: 700; color: #ffd60a; margin-bottom: 4px; }
-.g1-card .g1-meta { font-size: 11px; color: #cccccc; margin-bottom: 6px; }
-.g1-card a { display: inline-block; font-size: 11px; color: #64d2ff; text-decoration: none; padding: 3px 8px; background: #1e1e1e; border: 1px solid #3e3e42; border-radius: 5px; }
-.g1-card a:hover { background: #0a5ea8; color: #fff; }
-
+.g1-card { background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+.g1-card .g1-name { font-size: 12px; font-weight: 700; color: var(--gold-l); margin-bottom: 4px; }
+.g1-card .g1-meta { font-size: 11px; color: #c8d8cc; margin-bottom: 6px; }
+.g1-card a { display: inline-block; font-size: 11px; color: var(--blue); text-decoration: none; padding: 3px 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 5px; }
+.g1-card a:hover { background: var(--turf-d); color: #fff; }
 .link-list { display: flex; flex-wrap: wrap; gap: 6px; }
-.link-btn { display: inline-block; padding: 7px 12px; background: #252526; border: 1px solid #3e3e42; border-radius: 6px; color: #64d2ff; font-size: 12px; text-decoration: none; font-weight: 600; }
-.link-btn:hover { background: #0a5ea8; border-color: #0a5ea8; color: #fff; }
+.link-btn { display: inline-block; padding: 7px 12px; background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; color: var(--blue); font-size: 12px; text-decoration: none; font-weight: 600; }
+.link-btn:hover { background: var(--turf-d); border-color: var(--turf); color: #fff; }
 
-.target-card { background: #2d2d30; border: 1px solid #3e3e42; border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; font-size: 13px; }
-.target-card .title { font-weight: 600; color: #ff9f0a; }
-.target-card .content { margin-top: 4px; color: #ffffff; }
-.target-card .exp { color: #30d158; font-weight: 600; }
+.target-card { background: linear-gradient(160deg, #1d3a29, #14261c); border: 1px solid var(--line2); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; font-size: 13px; }
+.target-card .title { font-weight: 700; color: var(--gold-l); }
+.target-card .content { margin-top: 4px; color: var(--txt); }
+.target-card .exp { color: var(--turf); font-weight: 700; }
 
-.accordion-item { background: #2d2d30; border: 1px solid #3e3e42; border-radius: 8px; margin-bottom: 6px; overflow: hidden; }
-.accordion-header { padding: 9px 12px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 600; color: #cccccc; transition: background 0.15s; }
-.accordion-header:hover { background: #3e3e42; }
-.accordion-header.active { background: #1f3a5f; color: #ffffff; }
-.accordion-toggle { font-size: 13px; color: #8e8e93; }
-.accordion-content { padding: 0; max-height: 0; overflow: hidden; transition: max-height 0.3s ease; background: #252526; }
+.accordion-item { background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 6px; overflow: hidden; }
+.accordion-header { padding: 10px 12px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 600; color: #c8d8cc; transition: background .15s; }
+.accordion-header:hover { background: #1d3327; }
+.accordion-header.active { background: #1d3a29; color: #fff; }
+.accordion-toggle { font-size: 12px; color: var(--mut); }
+.accordion-content { padding: 0; max-height: 0; overflow: hidden; transition: max-height .3s ease; background: #0f1d14; }
 .accordion-content.open { max-height: 640px; overflow-y: auto; padding: 4px 0; }
 
-.venue-row { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid #3e3e42; font-size: 12px; }
+.venue-row { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--line); font-size: 12px; }
 .venue-row:last-of-type { border-bottom: none; }
-.venue-name { width: 88px; flex-shrink: 0; color: #ffffff; font-weight: 600; cursor: pointer; }
-.venue-name:hover { color: #64d2ff; }
-.venue-event { flex: 1; color: #cccccc; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.venue-event .ev-star { color: #555; margin-right: 4px; }
-.venue-event .ev-star.on { color: #ff9f0a; }
-.fav-star { color: #555; font-size: 15px; cursor: pointer; flex-shrink: 0; }
-.fav-star.on { color: #ff9f0a; }
-.toggle { position: relative; width: 36px; height: 20px; background: #555; border-radius: 10px; cursor: pointer; flex-shrink: 0; }
-.toggle.active { background: #30d158; }
-.toggle::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; background: #fff; border-radius: 50%; transition: 0.2s; }
-.toggle.active::after { transform: translateX(16px); }
-.venue-detail { display: none; padding: 10px 12px; background: #1e1e1e; border-bottom: 1px solid #3e3e42; font-size: 12px; }
+.venue-name { width: 88px; flex-shrink: 0; color: var(--gold-l); font-weight: 700; cursor: pointer; }
+.venue-name:hover { color: var(--turf); }
+.venue-event { flex: 1; color: #c8d8cc; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.venue-event .ev-star { color: #3d5a48; margin-right: 4px; }
+.venue-event .ev-star.on { color: var(--gold); }
+.fav-star { color: #3d5a48; font-size: 15px; cursor: pointer; flex-shrink: 0; }
+.fav-star.on { color: var(--gold); }
+.toggle { position: relative; width: 38px; height: 21px; background: #2c4436; border-radius: 11px; cursor: pointer; flex-shrink: 0; transition: background .2s; }
+.toggle.active { background: var(--turf); }
+.toggle::after { content: ''; position: absolute; top: 2px; left: 2px; width: 17px; height: 17px; background: #fff; border-radius: 50%; transition: .2s; box-shadow: 0 1px 3px rgba(0,0,0,.4); }
+.toggle.active::after { transform: translateX(17px); }
+.venue-detail { display: none; padding: 10px 12px; background: #0d1a11; border-bottom: 1px solid var(--line); font-size: 12px; }
 .venue-detail.open { display: block; }
-.venue-detail .ev-title { color: #ff9f0a; font-weight: 600; margin-bottom: 4px; }
-.venue-detail .ev-list { color: #cccccc; margin-bottom: 8px; }
-.memo-box { background: #2d2d30; border: 1px solid #3e3e42; border-radius: 6px; padding: 8px; }
-.memo-view { min-height: 24px; color: #cccccc; margin-bottom: 6px; white-space: pre-wrap; }
+.venue-detail .ev-title { color: var(--gold-l); font-weight: 700; margin-bottom: 4px; }
+.venue-detail .ev-list { color: #c8d8cc; margin-bottom: 8px; }
+.memo-box { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+.memo-view { min-height: 24px; color: #c8d8cc; margin-bottom: 6px; white-space: pre-wrap; }
 .memo-inputs { display: flex; gap: 6px; }
-.memo-inputs input { flex: 1; padding: 6px; background: #1e1e1e; border: 1px solid #3e3e42; border-radius: 5px; color: #ffffff; font-size: 12px; }
-.memo-inputs button { padding: 6px 10px; border: none; border-radius: 5px; color: #fff; font-size: 12px; cursor: pointer; }
-.memo-inputs .save { background: #0a5ea8; }
-.memo-inputs .del { background: #b91c1c; }
+.memo-inputs input { flex: 1; padding: 7px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; color: var(--txt); font-size: 12px; }
+.memo-inputs button { padding: 6px 10px; border: none; border-radius: 6px; color: #fff; font-size: 12px; cursor: pointer; }
+.memo-inputs .save { background: var(--turf-d); }
+.memo-inputs .del { background: #8a3030; }
 
+/* フォーム */
 .field { margin-bottom: 10px; }
-.field label { display: block; font-size: 11px; color: #8e8e93; margin-bottom: 4px; }
-select, .text-input { width: 100%; padding: 10px; background: #1e1e1e; border: 1px solid #3e3e42; border-radius: 7px; color: #ffffff; font-size: 13px; }
-select:focus, .text-input:focus { outline: none; border-color: #0a5ea8; }
+.field label { display: block; font-size: 11px; color: var(--mut); margin-bottom: 4px; font-weight: 600; }
+select, .text-input { width: 100%; padding: 11px; background: var(--bg); border: 1px solid var(--line2); border-radius: 10px; color: var(--txt); font-size: 13px; }
+select:focus, .text-input:focus { outline: none; border-color: var(--turf); box-shadow: 0 0 0 2px rgba(53,176,111,.2); }
 .budget-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-.budget-row input { width: 100px; padding: 9px; background: #1e1e1e; border: 1px solid #3e3e42; border-radius: 7px; color: #ffffff; font-size: 13px; }
+.budget-row input { width: 110px; padding: 10px; background: var(--bg); border: 1px solid var(--line2); border-radius: 10px; color: var(--gold-l); font-size: 15px; font-weight: 700; }
 .quick-btns { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
-.quick-btn { padding: 6px 12px; background: #252526; border: 1px solid #3e3e42; border-radius: 6px; color: #cccccc; font-size: 12px; cursor: pointer; }
-.quick-btn:hover { background: #3e3e42; color: #fff; }
-.quick-btn.active { background: #0a5ea8; border-color: #0a5ea8; color: #fff; }
+.quick-btn { padding: 7px 13px; background: var(--bg2); border: 1px solid var(--line); border-radius: 999px; color: #c8d8cc; font-size: 12px; cursor: pointer; transition: all .15s; }
+.quick-btn:hover { border-color: var(--turf); color: #fff; }
+.quick-btn.active { background: var(--turf-d); border-color: var(--turf); color: #fff; font-weight: 700; }
 .pill-group { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 4px; }
-.pill { padding: 6px 12px; background: #252526; border: 1px solid #3e3e42; border-radius: 999px; color: #cccccc; font-size: 12px; cursor: pointer; }
-.pill.active { background: #0a84ff; border-color: #0a84ff; color: #fff; font-weight: 600; }
-.pill-label { font-size: 11px; color: #8e8e93; margin-top: 8px; display: block; }
+.pill { padding: 7px 13px; background: var(--bg2); border: 1px solid var(--line); border-radius: 999px; color: #c8d8cc; font-size: 12px; cursor: pointer; transition: all .15s; }
+.pill:hover { border-color: var(--line2); color: #fff; }
+.pill.active { background: linear-gradient(160deg, var(--turf-d), #1a6b42); border-color: var(--turf); color: #fff; font-weight: 700; box-shadow: 0 2px 8px rgba(53,176,111,.25); }
+.pill.active[data-v="重"], .pill.active[data-v="不良"] { background: linear-gradient(160deg,#7a4a1e,#8a5a20); border-color:#d98e32; }
+.pill.active[data-v="稍重"] { background: linear-gradient(160deg,#6b5a1e,#7a6420); border-color:#c9b23f; }
+.pill-label { font-size: 11px; color: var(--mut); margin-top: 10px; display: block; font-weight: 600; }
+.pill-label::before { content: '▸ '; color: var(--turf); }
+.cond-bar-note { font-size: 10px; color: var(--mut); margin-top: 6px; }
 .correction-row { display: flex; gap: 8px; flex-wrap: wrap; }
-.correction-row input { flex: 1; min-width: 120px; padding: 8px; background: #1e1e1e; border: 1px solid #3e3e42; border-radius: 6px; color: #ffffff; font-size: 12px; }
-.correction-row label { font-size: 11px; color: #8e8e93; align-self: center; }
+.correction-row input { flex: 1; min-width: 110px; padding: 9px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; color: var(--txt); font-size: 12px; }
+.correction-row label { font-size: 11px; color: var(--mut); align-self: center; font-weight: 600; }
 details.free-input { margin-top: 8px; }
-details.free-input summary { font-size: 12px; color: #64d2ff; cursor: pointer; padding: 6px 0; }
-.paste-area { width: 100%; min-height: 110px; background: #1e1e1e; border: 1px solid #3e3e42; border-radius: 6px; padding: 8px; color: #ffffff; font-family: Menlo, monospace; font-size: 12px; margin-top: 6px; resize: vertical; }
+details.free-input summary { font-size: 12px; color: var(--blue); cursor: pointer; padding: 7px 0; font-weight: 600; }
+details.free-input summary::marker { color: var(--turf); }
+.paste-area { width: 100%; min-height: 120px; background: var(--bg); border: 1px solid var(--line2); border-radius: 10px; padding: 10px; color: #d7e8da; font-family: Menlo, monospace; font-size: 12px; margin-top: 6px; resize: vertical; }
+.format-hint { font-size: 10px; color: var(--mut); margin-top: 5px; line-height: 1.6; }
+.format-hint code { background: var(--bg2); padding: 1px 4px; border-radius: 4px; color: var(--gold-l); }
 
-.btn { padding: 11px 14px; border: none; border-radius: 8px; color: #fff; font-weight: 600; cursor: pointer; font-size: 13px; transition: all 0.15s; }
+/* ボタン */
+.btn { padding: 12px 14px; border: none; border-radius: 10px; color: #fff; font-weight: 700; cursor: pointer; font-size: 13px; transition: all .15s; }
 .btn-block { width: 100%; }
-.btn-primary { background: #0a5ea8; }
-.btn-primary:hover { background: #0a84ff; }
-.btn-success { background: #1d7a34; }
-.btn-success:hover { background: #30d158; color: #000; }
-.btn-copy { background: #8a5a00; }
-.btn-copy:hover { background: #ff9f0a; }
+.btn-primary { background: linear-gradient(160deg, #1d7a4c, #14603a); }
+.btn-primary:hover { background: #1f8a56; box-shadow: 0 4px 14px rgba(53,176,111,.3); }
+.btn-success { background: linear-gradient(160deg, #2c6e3f, #1f5a30); }
+.btn-success:hover { background: #35804d; }
+.btn-copy { background: linear-gradient(160deg, #8a6a1e, #6e5416); color: var(--gold-l); }
+.btn-copy:hover { background: #a07f28; }
+.btn-danger { background: #7a3030; }
 .btn-row { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
-.btn-row .btn { flex: 1; min-width: 120px; }
+.btn-row .btn { flex: 1; min-width: 110px; }
 
-.result-panel { background: #252526; border: 1px solid #3e3e42; border-radius: 8px; padding: 10px 12px; margin-top: 10px; display: none; }
-.result-panel.show { display: block; }
-.result-item { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid #3e3e42; font-size: 12px; }
+/* 予想結果 */
+.result-panel { background: var(--bg2); border: 1px solid var(--line2); border-radius: 12px; padding: 10px 12px; margin-top: 10px; display: none; }
+.result-panel.show { display: block; animation: fadein .25s ease; }
+@keyframes fadein { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; } }
+.result-item { display: flex; justify-content: space-between; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
 .result-item:last-child { border-bottom: none; }
-.result-item .label { color: #8e8e93; white-space: nowrap; }
-.result-item .value { color: #ffffff; font-weight: 600; text-align: right; }
-.ticket-num { font-family: Menlo, monospace; font-weight: bold; color: #ff9f0a; }
-.ticket-money { color: #64d2ff; font-size: 11px; }
-.stars { color: #ffd60a; }
-.confidence { color: #0a84ff; font-weight: 600; }
+.result-item .label { color: var(--mut); white-space: nowrap; font-weight: 600; }
+.result-item .value { color: var(--txt); font-weight: 700; text-align: right; }
+.result-item .value.gold { color: var(--gold-l); }
+.ticket-num { font-family: Menlo, monospace; font-weight: bold; color: var(--gold-l); }
+.ticket-money { color: var(--turf); font-size: 11px; }
+.stars { color: var(--gold); letter-spacing: 1px; }
+.confidence { color: var(--turf); font-weight: 800; }
 
-.latest-card { background: #25282f; border: 1px solid #343945; border-radius: 14px; padding: 14px; margin-bottom: 12px; }
-.latest-card h3 { font-size: 13px; color: #0a84ff; margin-bottom: 4px; }
-.latest-time { font-size: 11px; color: #8e8e93; margin-bottom: 8px; }
+/* 馬柱（出走馬テーブル） */
+.horse-wrap { overflow-x: auto; margin-top: 4px; }
+table.horse-table { width: 100%; border-collapse: collapse; font-size: 11px; min-width: 560px; }
+table.horse-table th { color: var(--mut); font-size: 10px; font-weight: 600; padding: 6px 4px; border-bottom: 1px solid var(--line2); text-align: center; white-space: nowrap; }
+table.horse-table td { padding: 7px 4px; border-bottom: 1px solid var(--line); text-align: center; vertical-align: middle; }
+table.horse-table tr.top1 td { background: rgba(217,180,91,0.07); }
+.frame-badge { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 5px; font-size: 10px; font-weight: 800; border: 1px solid rgba(0,0,0,.4); }
+.umaban-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px; padding: 0 5px; border-radius: 6px; background: var(--turf-d); color: #fff; font-weight: 800; font-size: 12px; }
+.horse-name { font-weight: 700; color: var(--txt); text-align: left; }
+.horse-sub { font-size: 9px; color: var(--mut); font-weight: 400; }
+.style-chip { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 10px; font-weight: 700; }
+.style-逃げ, .style-先行 { background: rgba(53,176,111,.18); color: #6fe3a5; }
+.style-差し { background: rgba(100,210,255,.15); color: var(--blue); }
+.style-追込 { background: rgba(217,180,91,.18); color: var(--gold-l); }
+.mark-badge { font-size: 15px; font-weight: 800; }
+.mark-◎ { color: var(--gold); text-shadow: 0 0 8px rgba(217,180,91,.5); }
+.mark-○ { color: #e8e8e8; }
+.mark-▲ { color: var(--turf); }
+.mark-△ { color: var(--mut); }
+.mark-☆ { color: var(--red); }
+.grade-badge { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 10px; font-weight: 800; }
+.grade-S { background: linear-gradient(160deg,#8a6a1e,#6e5416); color: var(--gold-l); }
+.grade-A { background: rgba(53,176,111,.2); color: #6fe3a5; }
+.grade-B { background: rgba(100,210,255,.15); color: var(--blue); }
+.grade-C { background: rgba(143,174,151,.12); color: var(--mut); }
+.score-bar { height: 6px; border-radius: 3px; background: #22392b; overflow: hidden; min-width: 60px; }
+.score-bar i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--turf-d), var(--turf), var(--gold-l)); }
+.score-num { font-weight: 800; color: var(--gold-l); font-size: 12px; }
+
+/* 資金配分プラン */
+.plan-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+.plan-table th { color: var(--mut); font-size: 10px; font-weight: 600; padding: 5px 4px; border-bottom: 1px solid var(--line2); text-align: right; }
+.plan-table th:first-child, .plan-table td:first-child { text-align: left; }
+.plan-table td { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; }
+.plan-table tr.total td { border-top: 1px solid var(--line2); font-weight: 800; color: var(--gold-l); }
+
+/* 最新情報 */
+.latest-card { background: linear-gradient(165deg, var(--panel2), var(--panel)); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+.latest-card h3 { font-size: 13px; color: var(--gold); margin-bottom: 4px; }
+.latest-time { font-size: 11px; color: var(--mut); margin-bottom: 8px; }
 .latest-group { margin-bottom: 8px; }
-.latest-group .g-title { font-size: 11px; font-weight: 700; color: #ff9f0a; margin-bottom: 4px; }
-.latest-item { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px solid #3e3e42; font-size: 12px; }
+.latest-group .g-title { font-size: 11px; font-weight: 700; color: var(--turf); margin-bottom: 4px; }
+.latest-item { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
 .latest-item:last-child { border-bottom: none; }
-.latest-item .li-title { color: #cccccc; flex: 1; }
-.latest-item .li-src { color: #8e8e93; font-size: 10px; white-space: nowrap; }
-.latest-item a { color: #64d2ff; text-decoration: none; }
+.latest-item .li-title { color: #c8d8cc; flex: 1; }
+.latest-item .li-src { color: var(--mut); font-size: 10px; white-space: nowrap; }
+.latest-item a { color: var(--blue); text-decoration: none; }
 .latest-ai { margin-top: 8px; }
-.latest-ai textarea { width: 100%; min-height: 60px; background: #1e1e1e; border: 1px solid #3e3e42; border-radius: 6px; padding: 8px; color: #cccccc; font-family: Menlo, monospace; font-size: 11px; resize: vertical; }
+.latest-ai textarea { width: 100%; min-height: 60px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; color: #c8d8cc; font-family: Menlo, monospace; font-size: 11px; resize: vertical; }
 
-.history-box, .learn-list { background: #1e1e1e; border: 1px solid #3e3e42; border-radius: 8px; padding: 10px; margin-top: 10px; font-size: 12px; max-height: 180px; overflow-y: auto; }
-.history-box div, .learn-item { padding: 5px 0; border-bottom: 1px solid #2d2d30; color: #8e8e93; }
-.learn-item { color: #cccccc; }
+/* 学習・履歴 */
+.history-box, .learn-list { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-top: 10px; font-size: 12px; max-height: 200px; overflow-y: auto; }
+.history-box div, .learn-item { padding: 6px 0; border-bottom: 1px solid #1c3325; color: var(--mut); }
+.learn-item { color: #c8d8cc; }
 .learn-item .li-head { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
-.learn-item .li-meta { font-size: 10px; color: #8e8e93; }
-.learn-item .li-text { margin-top: 4px; color: #8e8e93; white-space: pre-wrap; max-height: 60px; overflow-y: auto; font-size: 11px; }
-.learn-item .li-btns button { padding: 3px 8px; font-size: 10px; border: none; border-radius: 4px; cursor: pointer; margin-left: 4px; }
-.learn-item .li-btns .edit { background: #0a5ea8; color: #fff; }
-.learn-item .li-btns .del { background: #b91c1c; color: #fff; }
-.fav-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: #252526; border: 1px solid #3e3e42; border-radius: 8px; margin-bottom: 6px; font-size: 12px; flex-wrap: wrap; }
-.fav-item .fav-name { font-weight: 700; color: #ffd60a; min-width: 90px; }
-.fav-item .fav-event { flex: 1; color: #cccccc; font-size: 11px; }
-.fav-item button { padding: 5px 10px; font-size: 11px; border: none; border-radius: 5px; cursor: pointer; }
-.fav-item .go { background: #0a5ea8; color: #fff; }
-.fav-item .unfav { background: #3e3e42; color: #cccccc; }
-.fav-empty { font-size: 12px; color: #8e8e93; padding: 6px 0; }
+.learn-item .li-meta { font-size: 10px; color: var(--mut); }
+.learn-item .li-meta .factor-tag { color: var(--gold-l); }
+.learn-item .li-text { margin-top: 4px; color: var(--mut); white-space: pre-wrap; max-height: 60px; overflow-y: auto; font-size: 11px; }
+.learn-item .li-btns button { padding: 4px 9px; font-size: 10px; border: none; border-radius: 5px; cursor: pointer; margin-left: 4px; }
+.learn-item .li-btns .edit { background: var(--turf-d); color: #fff; }
+.learn-item .li-btns .del { background: #8a3030; color: #fff; }
+.fav-item { display: flex; align-items: center; gap: 8px; padding: 9px 10px; background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 6px; font-size: 12px; flex-wrap: wrap; }
+.fav-item .fav-name { font-weight: 700; color: var(--gold-l); min-width: 90px; }
+.fav-item .fav-event { flex: 1; color: #c8d8cc; font-size: 11px; }
+.fav-item button { padding: 6px 11px; font-size: 11px; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; }
+.fav-item .go { background: var(--turf-d); color: #fff; }
+.fav-item .unfav { background: #3d5a48; color: #c8d8cc; }
+.fav-empty { font-size: 12px; color: var(--mut); padding: 6px 0; }
 
-.view-count { text-align: center; font-size: 10px; color: #48484a; margin-top: 14px; }
-@media (max-width: 540px) { body { padding: 8px; } .app-container { max-width: 100%; } .venue-event { display: none; } .g1-grid { grid-template-columns: 1fr; } .menu-card .m-name { font-size: 13px; } .app-title { font-size: 14px; } }
+/* 成績ダッシュボード */
+.stat-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 10px; }
+.stat-box { background: linear-gradient(160deg, var(--panel2), var(--panel)); border: 1px solid var(--line); border-radius: 12px; padding: 12px 10px; text-align: center; }
+.stat-box .s-num { font-size: 20px; font-weight: 800; color: var(--gold-l); font-variant-numeric: tabular-nums; }
+.stat-box .s-num.plus { color: var(--turf); }
+.stat-box .s-num.minus { color: var(--red); }
+.stat-box .s-label { font-size: 10px; color: var(--mut); font-weight: 600; margin-top: 2px; }
+.stat-box.wide { grid-column: 1 / -1; }
+canvas { display: block; }
+.reflect-item { padding: 8px 0; border-bottom: 1px solid #1c3325; font-size: 12px; }
+.reflect-item:last-child { border-bottom: none; }
+.reflect-item .r-head { display: flex; justify-content: space-between; gap: 6px; font-weight: 700; }
+.reflect-item .r-meta { font-size: 10px; color: var(--mut); margin-top: 2px; }
+.hit-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 800; }
+.hit-badge.yes { background: rgba(53,176,111,.2); color: #6fe3a5; }
+.hit-badge.no { background: rgba(255,107,107,.12); color: var(--red); }
+
+.view-count { text-align: center; font-size: 10px; color: #3d5a48; margin-top: 16px; }
+
+/* オーバーレイ共通 */
+.overlay-card { max-width: 600px; margin: 20px auto; background: var(--panel); border: 1px solid var(--line2); border-radius: 18px; padding: 18px; }
+@media (max-width: 540px) { body { padding: 8px 8px 36px; } .venue-event { display: none; } .g1-grid { grid-template-columns: 1fr; } .stat-grid { grid-template-columns: repeat(2,1fr); } .app-title { font-size: 14px; } .tab-btn { font-size: 11px; padding: 9px 2px; } }
+@media (min-width: 900px) { .app-container { max-width: 680px; } }
 </style>
 </head>
 <body>
 <div class="app-container">
 
 <div class="app-bar">
-  <button class="back-btn" id="back-btn" onclick="goHome()">＜ ホームへ戻る</button>
-  <div class="app-title">🏇 競馬AI予想</div>
+  <button class="back-btn" id="back-btn" onclick="goHome()">＜ 戻る</button>
+  <div class="app-title">競馬AI予想 Elizabeth</div>
   <div class="app-sub" id="app-sub"></div>
 </div>
-<div id="autofetch-bar" onclick="toggleAutoFetch()" style="display:flex;justify-content:space-between;align-items:center;background:#16181d;border:1px solid #2c2f36;border-radius:10px;padding:6px 12px;margin-bottom:10px;font-size:11px;color:#8e8e93;cursor:pointer;">
-  <span>🤖 自動収集：<b id="autofetch-state" style="color:#30d158;">ON</b>（タップで切替）</span>
+
+<!-- 上部固定タブ -->
+<div class="tab-bar">
+  <button class="tab-btn active" data-tab="predict" onclick="setTab('predict')">🏇 予想・買い目</button>
+  <button class="tab-btn" data-tab="learn" onclick="setTab('learn')">🧠 学習ファクター</button>
+  <button class="tab-btn" data-tab="stats" onclick="setTab('stats')">📊 成績・グラフ</button>
+</div>
+
+<div id="autofetch-bar" onclick="toggleAutoFetch()" style="display:flex;justify-content:space-between;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin-bottom:10px;font-size:11px;color:var(--mut);cursor:pointer;">
+  <span>🤖 自動収集：<b id="autofetch-state" style="color:var(--turf);">ON</b>（タップで切替）</span>
   <span id="autofetch-status">未取得</span>
 </div>
 
-<!-- ホーム画面（メニュー一覧） -->
-<div class="tab-panel active" id="panel-home">
-  <div style="display:flex;justify-content:flex-end;margin-bottom:8px;">
-    <button class="pill" onclick="toggleManual()" style="font-size:12px;">📖 使い方マニュアル</button>
-  </div>
-  <div class="menu-grid">
-    <div class="menu-card" onclick="setTab('events')"><span class="m-emoji">🏆</span><div class="m-name">大型イベント</div><div class="m-desc">G1・ビッグレース情報</div></div>
-    <div class="menu-card" onclick="setTab('jra')"><span class="m-emoji">🏇</span><div class="m-name">中央競馬</div><div class="m-desc">JRA全10場・攻略メモ</div></div>
-    <div class="menu-card" onclick="setTab('nar')"><span class="m-emoji">🐎</span><div class="m-name">地方競馬</div><div class="m-desc">南関東・各地競馬場</div></div>
-    <div class="menu-card" onclick="setTab('banei')"><span class="m-emoji">🛷</span><div class="m-name">特殊競馬</div><div class="m-desc">ばんえい・帯広</div></div>
-    <div class="menu-card" onclick="setTab('predict')"><span class="m-emoji">🎯</span><div class="m-name">AI予想・買い目</div><div class="m-desc">プルダウンで即予想</div></div>
-    <div class="menu-card" onclick="setTab('learn')"><span class="m-emoji">📚</span><div class="m-name">学習の記録</div><div class="m-desc">AIに覚えさせる</div></div>
-  </div>
-  <div class="target-card" style="margin-bottom:12px;">
+<!-- ==================== タブ1: レース・出馬表＆AI予想 ==================== -->
+<div class="tab-panel active" id="panel-predict">
+  <div class="screen-title">🏇 レース・出馬表＆AI予想<span class="st-badge">馬柱スコアリング</span></div>
+
+  <div class="target-card">
     <div class="title">🔥 本日の注目レース</div>
     <div class="content" id="target-content">レースを選んで予想を実行してください</div>
     <div style="display:flex;justify-content:space-between;margin-top:4px;">
@@ -198,172 +277,36 @@ details.free-input summary { font-size: 12px; color: #64d2ff; cursor: pointer; p
       <span class="stars" id="target-stars"></span>
     </div>
   </div>
-  <div class="card">
-    <h3>🔄 最新レース情報を取得</h3>
-    <p style="font-size:11px;color:#8e8e93;margin:0 0 8px;">netkeiba等の公開RSSからニュース・レース情報を取得します（失敗時は同期データを表示）</p>
-    <button class="btn btn-primary" onclick="fetchExternalNews()">🔄 外部から最新情報を取得</button>
-    <span id="ext-status-home" style="font-size:11px;color:#8e8e93;margin-left:8px;"></span>
-  </div>
-  <div class="card">
-    <h3>⭐ お気に入り登録一覧</h3>
-    <div id="fav-home"></div>
-  </div>
-</div>
 
-<!-- 1. 大型イベント -->
-<div class="tab-panel" id="panel-events">
-  <div class="screen-title">🏆 大型イベント<span class="st-badge">G1・ビッグレース</span></div>
   <div class="card">
-    <h3>🏆 年間ビッグレース（G1・メインイベント）</h3>
-    <div class="g1-grid" id="g1-grid"></div>
-  </div>
-  <div class="card">
-    <h3>🔗 大会公式リンク</h3>
-    <div class="link-list">
-      <a class="link-btn" href="https://www.jra.go.jp/keiba/" target="_blank" rel="noopener">JRA レース情報</a>
-      <a class="link-btn" href="https://db.netkeiba.com/?pid=race_list" target="_blank" rel="noopener">netkeiba レース一覧</a>
-      <a class="link-btn" href="https://www.keiba.go.jp/" target="_blank" rel="noopener">地方競馬全国協会</a>
-      <a class="link-btn" href="https://www.keiba.go.jp/banei/" target="_blank" rel="noopener">ばんえい競馬</a>
-    </div>
-  </div>
-  <div class="latest-card" id="latest-card" style="display:none;">
-    <h3>📢 最新の競馬情報（管理画面から同期）</h3>
-    <div class="latest-time" id="latest-time"></div>
-    <div id="latest-body"></div>
-  </div>
-</div>
-
-<!-- 2. 中央競馬 -->
-<div class="tab-panel" id="panel-jra">
-  <div class="screen-title">🏇 中央競馬<span class="st-badge">JRA全10場</span></div>
-  <div class="card">
-    <h3>🏇 JRA 公式リンク</h3>
-    <div class="link-list">
-      <a class="link-btn" href="https://www.jra.go.jp/" target="_blank" rel="noopener">JRA公式</a>
-      <a class="link-btn" href="https://www.jra.go.jp/keiba/" target="_blank" rel="noopener">レース情報</a>
-      <a class="link-btn" href="https://www.jra.go.jp/fun/" target="_blank" rel="noopener">ファンコミュニティ</a>
-      <a class="link-btn" href="https://race.netkeiba.com/" target="_blank" rel="noopener">netkeiba(中央)</a>
-    </div>
-  </div>
-  <div class="accordion-item">
-    <div class="accordion-header active" onclick="toggleAccordion(this, 'jra-section')">
-      <span>中央競馬場（JRA全10場）</span><span class="accordion-toggle">▲</span>
-    </div>
-    <div class="accordion-content open" id="jra-section"><div id="jra-venues"></div></div>
-  </div>
-  <div class="latest-card" id="latest-jra" style="display:none;">
-    <h3>📢 中央競馬の最新情報</h3>
-    <div class="latest-time" id="latest-time-jra"></div>
-    <div id="latest-body-jra"></div>
-  </div>
-  <div class="card">
-    <h3>⭐ お気に入り登録一覧（中央競馬）</h3>
-    <div id="fav-jra"></div>
-  </div>
-</div>
-
-<!-- 3. 地方競馬 -->
-<div class="tab-panel" id="panel-nar">
-  <div class="screen-title">🐎 地方競馬<span class="st-badge">南関東・各地</span></div>
-  <div class="card">
-    <h3>🐎 地方競馬（NAR）公式リンク</h3>
-    <div class="link-list">
-      <a class="link-btn" href="https://www.keiba.go.jp/" target="_blank" rel="noopener">地方競馬全国協会</a>
-      <a class="link-btn" href="https://nar.netkeiba.com/" target="_blank" rel="noopener">netkeiba地方競馬</a>
-      <a class="link-btn" href="https://www.keiba.go.jp/topics/" target="_blank" rel="noopener">開催情報</a>
-    </div>
-  </div>
-  <div class="accordion-item">
-    <div class="accordion-header active" onclick="toggleAccordion(this, 'nar-section')">
-      <span>地方競馬場（南関東・門別・園田など）</span><span class="accordion-toggle">▲</span>
-    </div>
-    <div class="accordion-content open" id="nar-section"><div id="nar-venues"></div></div>
-  </div>
-  <div class="latest-card" id="latest-nar" style="display:none;">
-    <h3>📢 地方競馬の最新情報</h3>
-    <div class="latest-time" id="latest-time-nar"></div>
-    <div id="latest-body-nar"></div>
-  </div>
-  <div class="card">
-    <h3>⭐ お気に入り登録一覧（地方競馬）</h3>
-    <div id="fav-nar"></div>
-  </div>
-</div>
-
-<!-- 4. 特殊競馬 -->
-<div class="tab-panel" id="panel-banei">
-  <div class="screen-title">🛷 特殊競馬（ばんえい）<span class="st-badge">帯広</span></div>
-  <div class="accordion-item">
-    <div class="accordion-header active" onclick="toggleAccordion(this, 'banei-section')">
-      <span>特殊競馬場（ばんえい・帯広）</span><span class="accordion-toggle">▲</span>
-    </div>
-    <div class="accordion-content open" id="banei-section"><div id="banei-venues"></div></div>
-  </div>
-  <div class="latest-card" id="latest-banei" style="display:none;">
-    <h3>📢 特殊競馬（ばんえい）の最新情報</h3>
-    <div class="latest-time" id="latest-time-banei"></div>
-    <div id="latest-body-banei"></div>
-  </div>
-  <div class="card">
-    <h3>⭐ お気に入り登録一覧（ばんえい）</h3>
-    <div id="fav-banei"></div>
-  </div>
-  <div class="card">
-    <h3>🛷 ばんえい競馬（帯広）とは</h3>
-    <p style="font-size:12px;color:#cccccc;line-height:1.8;">
-      北海道・帯広競馬場で行われる特殊競馬。<b>そり（そり馬）</b>を引くため平地とは全く異なる特性があります。<br>
-      ・馬場は<b>砂</b>で、水分量が多いほどタイムが伸びる（重い馬場）<br>
-      ・<b>重量（斤量）</b>が成績に直結。重賞は別定、特別はハンデが多い<br>
-      ・スタート直後の<b>先行力</b>と<b>パワー</b>が重要。砂をかき分ける推進力が鍵<br>
-      ・冬季開催（概ね4月〜12月）が中心。雪解け後の馬場状態に注意
-    </p>
-  </div>
-  <div class="card">
-    <h3>📌 ばんえい攻略ポイント</h3>
-    <ul style="font-size:12px;color:#cccccc;padding-left:18px;line-height:1.9;">
-      <li>斤量の軽い馬／実績のある先行馬を重視</li>
-      <li>馬場水分量が多い日は差し・追い込みが届きにくい</li>
-      <li>ばんえい記念（G1・12月頃）は年間最大のメイン</li>
-      <li>オッズより「調教タイム＋馬体重増減」を重視するファンが多い</li>
-    </ul>
-  </div>
-  <div class="card">
-    <h3>🔗 公式リンク</h3>
-    <div class="link-list">
-      <a class="link-btn" href="https://www.keiba.go.jp/banei/" target="_blank" rel="noopener">ばんえい公式</a>
-      <a class="link-btn" href="https://www.keiba.go.jp/" target="_blank" rel="noopener">地方競馬全国協会</a>
-      <a class="link-btn" href="https://nar.netkeiba.com/" target="_blank" rel="noopener">netkeibaばんえい</a>
-    </div>
-  </div>
-</div>
-
-<!-- 5. AI予想・買い目 -->
-<div class="tab-panel" id="panel-predict">
-  <div class="screen-title">🎯 AI予想・買い目<span class="st-badge">プルダウンで即予想</span></div>
-  <div class="card">
-    <h3>🎯 AI予想・買い目</h3>
+    <h3>① 対象レースを選択</h3>
     <div class="field">
-      <label>① 対象レースを選択（競馬場 → レース番号）</label>
+      <label>競馬場 → レース番号</label>
       <select id="venue-select" onchange="onVenueRaceChange()"></select>
       <select id="race-select" onchange="onVenueRaceChange()" style="margin-top:6px;"></select>
     </div>
     <div class="field">
-      <label>② 注目・最新レースからクイック選択（任意）</label>
+      <label>注目・最新レースからクイック選択（任意）</label>
       <select id="quick-select" onchange="onQuickSelect()"></select>
       <div style="display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap;">
-        <button class="btn btn-primary" style="padding:8px 12px;font-size:12px;flex:1;min-width:170px;" onclick="fetchExternalNews()">🔄 外部から最新情報を取得</button>
-        <span id="ext-status" style="font-size:11px;color:#8e8e93;"></span>
+        <button class="btn btn-primary" style="padding:9px 12px;font-size:12px;flex:1;min-width:170px;" onclick="fetchExternalNews()">🔄 外部から最新情報を取得</button>
+        <span id="ext-status" style="font-size:11px;color:var(--mut);"></span>
       </div>
     </div>
+  </div>
+
+  <div class="card">
+    <h3>② 出走馬データ（馬柱コピペ）</h3>
     <details class="free-input">
-      <summary>✏️ 自由入力・出馬表コピペ（馬番・馬名・オッズを貼り付け）</summary>
-      <textarea id="paste-data" class="paste-area" placeholder="例：&#10;1 ディープインパクト 3.2&#10;2 ジェンティルドンナ 5.0&#10;3 キタサンブラック 2.8"></textarea>
+      <summary>✏️ 出馬表を貼り付け（馬番・馬名・オッズ＋脚質/上がり/騎手/血統）</summary>
+      <textarea id="paste-data" class="paste-area" placeholder="例：&#10;1 ディープインパクト 3.2&#10;2 ジェンティルドンナ 逃げ 5.0&#10;3 キタサンブラック 差し 上がり33.5 (ルメール) 2.8"></textarea>
+      <div class="format-hint">拡張形式：<code>馬番 馬名 脚質(逃げ/先行/差し/追込) 上がり3F (騎手) オッズ</code> — 分かる範囲で入力するほど指数精度が上がります</div>
     </details>
     <div class="field" style="margin-top:10px;">
-      <label>② 予算（金額）</label>
+      <label>③ 予算（金額）</label>
       <div class="budget-row">
-        <input type="number" id="budget" value="3000" min="100" step="100">
-        <span style="font-size:11px;color:#8e8e93;">円</span>
+        <input type="number" id="budget" value="3000" min="100" step="100" oninput="renderBudgetPlan(parseInt(this.value)||3000)">
+        <span style="font-size:11px;color:var(--mut);">円</span>
       </div>
       <div class="quick-btns">
         <button class="quick-btn" onclick="setBudget(1000)">1,000円</button>
@@ -373,57 +316,63 @@ details.free-input summary { font-size: 12px; color: #64d2ff; cursor: pointer; p
       </div>
     </div>
     <div class="field">
-      <label>③ オプション（任意）</label>
+      <label>補正（任意）</label>
       <div class="correction-row">
         <label>過剰人気切り：</label><input type="text" id="exclude-horses" placeholder="馬番（例：1,5）">
         <label>穴馬指定：</label><input type="text" id="include-horses" placeholder="馬番（例：7）">
       </div>
     </div>
-    <div class="field">
-      <label>④ 馬場状態・距離（ワンタップ）</label>
-      <span class="pill-label">馬場状態</span>
-      <div class="pill-group" id="cond-track">
-        <button type="button" class="pill active" data-v="良" onclick="setCond('track',this)">良</button>
-        <button type="button" class="pill" data-v="稍重" onclick="setCond('track',this)">稍重</button>
-        <button type="button" class="pill" data-v="重" onclick="setCond('track',this)">重</button>
-        <button type="button" class="pill" data-v="不良" onclick="setCond('track',this)">不良</button>
-      </div>
-      <span class="pill-label">距離区分</span>
-      <div class="pill-group" id="cond-dist">
-        <button type="button" class="pill" data-v="短距離" onclick="setCond('dist',this)">短距離（〜1400m）</button>
-        <button type="button" class="pill" data-v="マイル" onclick="setCond('dist',this)">マイル（1600m）</button>
-        <button type="button" class="pill" data-v="中距離" onclick="setCond('dist',this)">中距離（1800〜2200m）</button>
-        <button type="button" class="pill" data-v="長距離" onclick="setCond('dist',this)">長距離（2400m〜）</button>
-      </div>
-      <span class="pill-label">馬場種別（芝/ダート）</span>
-      <div class="pill-group" id="cond-surf">
-        <button type="button" class="pill active" data-v="" onclick="setCond('surf',this)">自動判定</button>
-        <button type="button" class="pill" data-v="turf" onclick="setCond('surf',this)">芝</button>
-        <button type="button" class="pill" data-v="dirt" onclick="setCond('surf',this)">ダート</button>
-      </div>
-      <span class="pill-label">買い目モード</span>
-      <div class="pill-group" id="cond-mode">
-        <button type="button" class="pill active" data-v="honmei" onclick="setBetMode(this)">🏆 本命軸</button>
-        <button type="button" class="pill" data-v="hybrid" onclick="setBetMode(this)">⚖️ ハイブリッド</button>
-        <button type="button" class="pill" data-v="ana" onclick="setBetMode(this)">🎯 穴狙い</button>
-      </div>
+  </div>
+
+  <div class="card">
+    <h3>④ 馬場・距離・買い方（タップで即再計算）</h3>
+    <span class="pill-label">馬場状態</span>
+    <div class="pill-group" id="cond-track">
+      <button type="button" class="pill active" data-v="良" onclick="setCond('track',this)">良</button>
+      <button type="button" class="pill" data-v="稍重" onclick="setCond('track',this)">稍重</button>
+      <button type="button" class="pill" data-v="重" onclick="setCond('track',this)">重</button>
+      <button type="button" class="pill" data-v="不良" onclick="setCond('track',this)">不良</button>
     </div>
-    <div class="btn-row">
-      <button class="btn btn-primary btn-block" onclick="runPredict()">🎯 この条件でAI予想を実行</button>
+    <span class="pill-label">距離区分</span>
+    <div class="pill-group" id="cond-dist">
+      <button type="button" class="pill" data-v="短距離" onclick="setCond('dist',this)">短距離（〜1400m）</button>
+      <button type="button" class="pill" data-v="マイル" onclick="setCond('dist',this)">マイル（1600m）</button>
+      <button type="button" class="pill" data-v="中距離" onclick="setCond('dist',this)">中距離（1800〜2200m）</button>
+      <button type="button" class="pill" data-v="長距離" onclick="setCond('dist',this)">長距離（2400m〜）</button>
     </div>
+    <span class="pill-label">馬場種別（芝/ダート）</span>
+    <div class="pill-group" id="cond-surf">
+      <button type="button" class="pill active" data-v="" onclick="setCond('surf',this)">自動判定</button>
+      <button type="button" class="pill" data-v="turf" onclick="setCond('surf',this)">芝</button>
+      <button type="button" class="pill" data-v="dirt" onclick="setCond('surf',this)">ダート</button>
+    </div>
+    <span class="pill-label">買い目モード</span>
+    <div class="pill-group" id="cond-mode">
+      <button type="button" class="pill active" data-v="honmei" onclick="setBetMode(this)">🏆 本命軸</button>
+      <button type="button" class="pill" data-v="hybrid" onclick="setBetMode(this)">⚖️ ハイブリッド</button>
+      <button type="button" class="pill" data-v="ana" onclick="setBetMode(this)">🎯 穴狙い</button>
+    </div>
+    <div class="cond-bar-note">💡 タップするだけで指数・印・買い目が即時再計算されます</div>
+  </div>
+
+  <div class="btn-row">
+    <button class="btn btn-primary btn-block" onclick="runPredict()">🎯 AI予想を実行</button>
+  </div>
+
+  <div class="card" style="margin-top:12px;">
+    <h3>⑤ AI予想結果</h3>
     <div class="result-panel" id="result-panel">
       <div class="result-item"><span class="label">レース：</span><span class="value" id="res-race">-</span></div>
+      <div class="result-item"><span class="label">総合指数トップ：</span><span class="value gold" id="res-topscore">-</span></div>
       <div class="result-item"><span class="label">AI確信度：</span><span class="value confidence" id="res-conf">-</span></div>
       <div class="result-item"><span class="label">評価：</span><span class="value stars" id="res-stars">-</span></div>
       <div class="result-item"><span class="label">印：</span><span class="value" id="res-marks" style="font-size:12px;">-</span></div>
       <div class="result-item"><span class="label">単勝：</span><span class="value ticket-num" id="res-tansho">-</span></div>
-      <div class="result-item"><span class="label">推奨買い目（馬連）：</span><span class="value ticket-num" id="res-ticket">-</span></div>
+      <div class="result-item"><span class="label">馬連：</span><span class="value ticket-num" id="res-ticket">-</span></div>
       <div class="result-item"><span class="label">ワイド：</span><span class="value" id="res-wide" style="font-size:11px;">-</span></div>
-      <div class="result-item"><span class="label">馬連：</span><span class="value" id="res-waku">-</span></div>
+      <div class="result-item"><span class="label">馬単：</span><span class="value" id="res-waku">-</span></div>
       <div class="result-item"><span class="label">3連複：</span><span class="value" id="res-renpuku">-</span></div>
       <div class="result-item"><span class="label">3連単：</span><span class="value" id="res-sanrentan">-</span></div>
-      <div class="result-item"><span class="label">戦略①：</span><span class="value">本命勝負</span></div>
-      <div class="result-item"><span class="label">戦略②：</span><span class="value">ハイブリッド</span></div>
       <div class="result-item"><span class="label">資金配分：</span><span class="value ticket-money" id="res-budget" style="font-size:11px;">-</span></div>
       <div class="result-item"><span class="label">📡 根拠情報：</span><span class="value" id="res-evidence" style="font-size:11px;">-</span></div>
     </div>
@@ -445,16 +394,80 @@ details.free-input summary { font-size: 12px; color: #64d2ff; cursor: pointer; p
         <button class="btn btn-success btn-block" onclick="saveAnswerCheck()">💾 結果を保存してAIに反省学習させる</button>
       </div>
     </div>
+    <h4>📜 予想・結果履歴</h4>
     <div class="history-box" id="history-box"></div>
   </div>
+
+  <div class="card">
+    <h3>🏇 馬柱（出走馬一覧・指数比較）</h3>
+    <p style="font-size:10px;color:var(--mut);margin-bottom:6px;">枠色はJRA公式配色。指数バー・印・グレード(S/A/B/C)で一目比較できます。</p>
+    <div class="horse-wrap"><table class="horse-table" id="horse-table">
+      <thead><tr><th>枠</th><th>馬番</th><th style="text-align:left;">馬名 / 騎手</th><th>脚質</th><th>指数</th><th>印</th><th>G</th><th>オッズ</th></tr></thead>
+      <tbody id="horse-body"><tr><td colspan="8" style="color:var(--mut);padding:14px;">予想を実行すると出走馬が表示されます</td></tr></tbody>
+    </table></div>
+  </div>
+
+  <div class="card">
+    <h3>💰 資金配分プラン（推定払戻つき）</h3>
+    <div id="budget-plan"><p style="font-size:11px;color:var(--mut);">予想実行後に券種別の最適配分と想定払戻を表示します</p></div>
+  </div>
+
+  <details class="card" style="padding:6px 14px;">
+    <summary style="cursor:pointer;font-size:13px;font-weight:700;color:var(--gold);padding:8px 0;">🏟 開催場・重賞・最新情報（タップで展開）</summary>
+    <div style="padding-bottom:10px;">
+      <h4>🏆 年間ビッグレース（G1・メインイベント）</h4>
+      <div class="g1-grid" id="g1-grid"></div>
+      <h4>⭐ お気に入り登録一覧</h4>
+      <div id="fav-home"></div>
+      <div class="accordion-item" style="margin-top:10px;">
+        <div class="accordion-header active" onclick="toggleAccordion(this, 'jra-section')">
+          <span>🏇 中央競馬場（JRA全10場）</span><span class="accordion-toggle">▲</span>
+        </div>
+        <div class="accordion-content open" id="jra-section"><div id="jra-venues"></div></div>
+      </div>
+      <div class="accordion-item">
+        <div class="accordion-header" onclick="toggleAccordion(this, 'nar-section')">
+          <span>🐎 地方競馬場（NAR）</span><span class="accordion-toggle">▼</span>
+        </div>
+        <div class="accordion-content" id="nar-section"><div id="nar-venues"></div></div>
+      </div>
+      <div class="accordion-item">
+        <div class="accordion-header" onclick="toggleAccordion(this, 'banei-section')">
+          <span>🛷 特殊競馬場（ばんえい・帯広）</span><span class="accordion-toggle">▼</span>
+        </div>
+        <div class="accordion-content" id="banei-section"><div id="banei-venues"></div></div>
+      </div>
+      <h4>📢 最新の競馬情報（管理画面から同期）</h4>
+      <div class="latest-card" id="latest-card" style="display:none;">
+        <h3>📢 最新の競馬情報</h3>
+        <div class="latest-time" id="latest-time"></div>
+        <div id="latest-body"></div>
+      </div>
+      <div class="latest-card" id="latest-jra" style="display:none;">
+        <h3>📢 中央競馬の最新情報</h3>
+        <div class="latest-time" id="latest-time-jra"></div>
+        <div id="latest-body-jra"></div>
+      </div>
+      <div class="latest-card" id="latest-nar" style="display:none;">
+        <h3>📢 地方競馬の最新情報</h3>
+        <div class="latest-time" id="latest-time-nar"></div>
+        <div id="latest-body-nar"></div>
+      </div>
+      <div class="latest-card" id="latest-banei" style="display:none;">
+        <h3>📢 特殊競馬（ばんえい）の最新情報</h3>
+        <div class="latest-time" id="latest-time-banei"></div>
+        <div id="latest-body-banei"></div>
+      </div>
+    </div>
+  </details>
 </div>
 
-<!-- 6. 学習の記録 -->
+<!-- ==================== タブ2: 学習ファクター管理 ==================== -->
 <div class="tab-panel" id="panel-learn">
-  <div class="screen-title">📚 学習の記録<span class="st-badge">AIに覚えさせる</span></div>
+  <div class="screen-title">🧠 学習ファクター管理<span class="st-badge">5要素タグ別</span></div>
   <div class="card">
     <h3>📚 AIに覚えさせる（学習登録）</h3>
-    <p style="font-size:11px;color:#8e8e93;margin-bottom:10px;">レース結果・出馬表・攻略メモを貼り付けて保存すると、AI予想の精度に反映されます。</p>
+    <p style="font-size:11px;color:var(--mut);margin-bottom:10px;">馬場・枠順脚質・血統・騎手・ラップの5大ファクターを含むテキストのみ学習されます。ノイズは自動除外。</p>
     <div class="field">
       <label>カテゴリ</label>
       <select id="learn-category" onchange="onLearnCategoryChange()">
@@ -474,7 +487,7 @@ details.free-input summary { font-size: 12px; color: #64d2ff; cursor: pointer; p
     </div>
     <div class="field">
       <label>情報・レース結果・傾向テキスト</label>
-      <textarea id="learn-text" class="paste-area" style="min-height:130px;" placeholder="ネットからコピーした出馬表・レース結果・攻略メモを貼り付け..."></textarea>
+      <textarea id="learn-text" class="paste-area" style="min-height:130px;" placeholder="馬場傾向・枠順脚質・血統・騎手・ラップ等の予想ファクターを含むメモを貼り付け..."></textarea>
     </div>
     <div class="btn-row">
       <button class="btn btn-success btn-block" onclick="saveLearning()">💾 AIに覚えさせる（学習保存）</button>
@@ -482,14 +495,13 @@ details.free-input summary { font-size: 12px; color: #64d2ff; cursor: pointer; p
     <div class="btn-row" style="margin-top:6px;">
       <button class="btn btn-copy btn-block" onclick="cleanupLearnings()">🧹 不要データ一括整理（ノイズ除去）</button>
     </div>
-    <p style="font-size:10px;color:#8e8e93;margin-top:4px;">※ 販売/芸能/イベント告知や傾向分析のない結果羅列は自動で学習から除外されます。5大ファクター（馬場・枠脚質・血統・騎手・ラップ）のみ構造化保存。</p>
-    <h4>🗂 覚えさせた学習リスト（編集・削除可能）</h4>
+    <h4>🗂 覚えさせた学習リスト（🏷は5大ファクタータグ）</h4>
     <div class="learn-list" id="learn-list"></div>
   </div>
 
   <div class="card">
     <h3>📡 外部データ取得・AI学習ステーション</h3>
-    <p style="font-size:11px;color:#8e8e93;margin-bottom:10px;">公開フィード・同期データからレース情報を読み込み、この端末のAIに保存します。</p>
+    <p style="font-size:11px;color:var(--mut);margin-bottom:10px;">公開フィード・同期データからレース情報を読み込み、この端末のAIに保存します（ノイズ自動除外）。</p>
     <div class="field">
       <label>① 取得対象</label>
       <select id="station-target" onchange="onStationTargetChange()">
@@ -515,23 +527,12 @@ details.free-input summary { font-size: 12px; color: #64d2ff; cursor: pointer; p
     <div class="btn-row">
       <button class="btn btn-primary btn-block" onclick="fetchStationData()">📥 読み込んでAIに保存</button>
     </div>
-    <div id="station-status" style="font-size:11px;color:#8e8e93;margin-top:6px;"></div>
-  </div>
-
-  <div class="card">
-    <h3>📈 AI学習度・成長グラフ</h3>
-    <div id="learn-level" style="font-size:13px;font-weight:700;color:#0a84ff;margin-bottom:8px;">-</div>
-    <div id="pnl-summary" style="font-size:11px;color:#8e8e93;margin-bottom:8px;">-</div>
-    <canvas id="cv-gauge" style="width:100%;height:90px;"></canvas>
-    <div style="font-size:11px;color:#8e8e93;margin:8px 0 2px;">カテゴリ別・得意度</div>
-    <canvas id="cv-bars" style="width:100%;height:150px;"></canvas>
-    <div style="font-size:11px;color:#8e8e93;margin:8px 0 2px;">学習件数の推移（直近14日・累計）</div>
-    <canvas id="cv-trend" style="width:100%;height:120px;"></canvas>
+    <div id="station-status" style="font-size:11px;color:var(--mut);margin-top:6px;"></div>
   </div>
 
   <div class="card">
     <h3>🔄 マイAIデータの引き継ぎ</h3>
-    <p style="font-size:11px;color:#8e8e93;margin-bottom:8px;">学習データ・予想履歴・答え合わせ・お気に入りをJSONで書き出し／復元できます。</p>
+    <p style="font-size:11px;color:var(--mut);margin-bottom:8px;">学習データ・予想履歴・答え合わせ・お気に入りをJSONで書き出し／復元できます。</p>
     <div class="btn-row">
       <button class="btn btn-copy" style="flex:1;" onclick="exportBackup()">📤 書き出し（コピー）</button>
       <button class="btn btn-primary" style="flex:1;" onclick="document.getElementById('backup-restore').click()">📥 ファイルから復元</button>
@@ -544,79 +545,73 @@ details.free-input summary { font-size: 12px; color: #64d2ff; cursor: pointer; p
   </div>
 </div>
 
+<!-- ==================== タブ3: 的中・回収率成績 ==================== -->
+<div class="tab-panel" id="panel-stats">
+  <div class="screen-title">📊 的中・回収率成績<span class="st-badge">答え合わせ実績</span></div>
+  <div class="stat-grid">
+    <div class="stat-box"><div class="s-num" id="stat-hitrate">-</div><div class="s-label">的中率</div></div>
+    <div class="stat-box"><div class="s-num" id="stat-recovery">-</div><div class="s-label">回収率</div></div>
+    <div class="stat-box"><div class="s-num" id="stat-profit">-</div><div class="s-label">通算収支</div></div>
+    <div class="stat-box"><div class="s-num" id="stat-count">-</div><div class="s-label">答え合わせ回数</div></div>
+    <div class="stat-box wide"><div id="learn-level" style="font-size:13px;font-weight:700;color:var(--turf);margin-bottom:6px;">-</div><div id="pnl-summary" style="font-size:11px;color:var(--mut);">-</div></div>
+  </div>
+  <div class="card">
+    <h3>📈 AI学習度・成長グラフ</h3>
+    <canvas id="cv-gauge" style="width:100%;height:90px;"></canvas>
+    <div style="font-size:11px;color:var(--mut);margin:8px 0 2px;">カテゴリ別・得意度（5大ファクター学習量）</div>
+    <canvas id="cv-bars" style="width:100%;height:150px;"></canvas>
+    <div style="font-size:11px;color:var(--mut);margin:8px 0 2px;">学習件数の推移（直近14日・累計）</div>
+    <canvas id="cv-trend" style="width:100%;height:120px;"></canvas>
+  </div>
+  <div class="card">
+    <h3>📜 的中・反省履歴（直近10件）</h3>
+    <div id="reflect-list"><p style="font-size:11px;color:var(--mut);">まだ答え合わせデータがありません</p></div>
+  </div>
+</div>
+
 <div class="view-count" id="view-count"></div>
 </div>
 
 <!-- 使い方マニュアル（オーバーレイ） -->
-<div id="manual-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:50;overflow-y:auto;" onclick="if(event.target===this)toggleManual()">
-  <div style="max-width:560px;margin:24px auto;background:#1e1e1e;border:1px solid #3a3f4d;border-radius:16px;padding:18px;">
+<div id="manual-overlay" style="display:none;position:fixed;inset:0;background:rgba(5,12,8,0.75);z-index:50;overflow-y:auto;" onclick="if(event.target===this)toggleManual()">
+  <div class="overlay-card">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-      <div style="font-size:16px;font-weight:700;">📖 使い方マニュアル</div>
-      <button class="pill" onclick="toggleManual()">✕ 閉じる</button>
+      <div style="font-size:16px;font-weight:800;color:var(--gold-l);">📖 使い方マニュアル</div>
+      <button class="pill active" onclick="toggleManual()">✕ 閉じる</button>
     </div>
     <div class="card" style="margin-bottom:10px;">
-      <h3>① 6つのメニューの見方</h3>
-      <pre style="font-family:inherit;font-size:12px;color:#cccccc;white-space:pre-wrap;line-height:1.7;margin:0;">🏠 ホーム
- ├─ 🏆 大型イベント … G1・ビッグレース年間情報＋最新ニュース
- ├─ 🏇 中央競馬     … JRA全10場の攻略メモ・お気に入り・公式リンク
- ├─ 🐎 地方競馬     … 南関東・門別・園田などNAR各場
- ├─ 🛷 特殊競馬     … 帯広・ばんえい競馬の専門情報
- ├─ 🎯 AI予想・買い目 … 下記②の手順で即予想
- └─ 📚 学習の記録   … 下記③の手順でAIを育てる
-
-各画面の競馬場カードはタップで開閉。⭐トグルでお気に入り登録
-→ ホーム下部の「⭐お気に入り一覧」からワンタップで予想へジャンプ。</pre>
+      <h3>① 3つのタブの見方</h3>
+      <pre style="font-family:inherit;font-size:12px;color:#c8d8cc;white-space:pre-wrap;line-height:1.7;margin:0;">🏇 予想・買い目 … レース選択→馬場/距離/買い方をタップ→即AI予想
+🧠 学習ファクター … 5大ファクター（馬場/枠脚質/血統/騎手/ラップ）をAIに記憶
+📊 成績・グラフ  … 的中率・回収率・収支・AIレベルの成長を可視化</pre>
     </div>
     <div class="card" style="margin-bottom:10px;">
-      <h3>② AI予想・買い目の使い方</h3>
-      <pre style="font-family:inherit;font-size:12px;color:#cccccc;white-space:pre-wrap;line-height:1.7;margin:0;">1) ①競馬場を選択（中央/地方/特殊の3分類）
-2) ②レース番号を選択（1R〜12R、11R=メイン/12R=最終）
-   └ 任意：注目レースのクイック選択や「🔄外部から最新情報を取得」
-3) ③予算を選択（1,000〜10,000円のクイックボタン）
-4) ④馬場状態（良/稍重/重/不良）と距離区分をワンタップ指定
-   └ 学習データと一致する傾向を自動で予想に反映
-5) 「🎯この条件でAI予想を実行」→ 馬連/馬単/3連複/3連単と
-   確信度・★評価・100円単位の資金配分を表示
-6) 「📋買い目をコピー」でそのまま投票メモに貼り付け</pre>
+      <h3>② AI予想の使い方</h3>
+      <pre style="font-family:inherit;font-size:12px;color:#c8d8cc;white-space:pre-wrap;line-height:1.7;margin:0;">1) 競馬場→レース番号を選択（1R〜12R）
+2) 出走馬データを貼り付け（馬番・馬名・オッズ＋脚質/上がり3F/騎手）
+3) 馬場状態・距離・芝ダート・買い目モードをタップ → 即再計算
+4) 馬柱で指数バー・印(◎○▲△☆)・グレード(S/A/B/C)を比較
+5) 資金配分プランで券種別の最適配分と想定払戻を確認
+6) 「📋買い目をコピー」で投票メモへ</pre>
     </div>
     <div class="card" style="margin-bottom:10px;">
-      <h3>③ 学習の記録と答え合わせ学習</h3>
-      <pre style="font-family:inherit;font-size:12px;color:#cccccc;white-space:pre-wrap;line-height:1.7;margin:0;">【AIに覚えさせる】
- 出馬表・レース結果・攻略メモを貼り付けて「💾AIに覚えさせる」
- → この端末（localStorage）にだけ保存されるので他人に見えない
-
-【📡 外部データ取得ステーション】
- 対象（全場/大型/中央/地方/ばんえい）×範囲（直近予定/過去1週間結果/両方）
- を選んで「📥読み込んでAIに保存」→ 自動で学習データ化
-
-【🏁 答え合わせ学習】
- 予想後に実際の1〜3着を入力（自動取得も可）して保存
- → 的中判定・収支計算＋「なぜ外れたか」の反省レッスンを自動生成
- → 同じ場・条件の次回予想に自動反映される
-
-【📈 AI学習度グラフ】
- 学習件数・的中実績から「Lv.」と5軸の得意分野・推移グラフが
- あなた専用にリアルタイムで成長（端末ごとに形が違う）</pre>
+      <h3>③ 学習ファクターの仕組み</h3>
+      <pre style="font-family:inherit;font-size:12px;color:#c8d8cc;white-space:pre-wrap;line-height:1.7;margin:0;">・登録したテキストから5大ファクターのみ構造化抽出（🏷タグ表示）
+・販売/芸能/イベント告知や傾向分析なし結果羅列は自動で学習除外
+・「🧹不要データ一括整理」で既存ノイズを一括削除
+・条件（馬場状態×距離）に合うファクターは予想指数へ自動反映</pre>
     </div>
     <div class="card">
       <h3>④ スマホをアプリ化（PWA）</h3>
-      <pre style="font-family:inherit;font-size:12px;color:#cccccc;white-space:pre-wrap;line-height:1.7;margin:0;">iPhone（Safari）：
- 1) このページを開く → 下部の「共有」ボタン
- 2) 「ホーム画面に追加」→ 追加
- 3) ホーム画面の「競馬AI予想」アイコンから起動
-    → URLバーが消えて本物のアプリのように全画面表示
-
-Android（Chrome）：
- 1) 右上「︙」メニュー →「ホーム画面に追加」
- 2) 「追加」→ アイコンから全画面起動
-
-※データは端末内保存のため、機種変更時は「📚学習の記録」
-  下部の「🔄マイAIデータの引き継ぎ」でJSON書き出し→復元</pre>
+      <pre style="font-family:inherit;font-size:12px;color:#c8d8cc;white-space:pre-wrap;line-height:1.7;margin:0;">iPhone（Safari）：共有ボタン→「ホーム画面に追加」
+Android（Chrome）：︙メニュー→「ホーム画面に追加」
+※データは端末内保存。機種変更時は「🧠学習ファクター」下部の
+  「🔄マイAIデータの引き継ぎ」でJSON書き出し→復元</pre>
     </div>
   </div>
 </div>
 <script src="ai_engine.js?v=20261128"></script>
-<script src="app.js?v=202611281200"></script>
+<script src="app.js?v=202611281300"></script>
 <script>(function(){try{if(sessionStorage.getItem('pv_sent'))return;sessionStorage.setItem('pv_sent','1');var ext=(location.hostname!=='localhost'&&location.hostname!=='127.0.0.1')?1:0;var u='http://localhost:8600/api/telemetry/ping?system=keiba'+'&path='+encodeURIComponent(location.pathname)+'&ext='+ext;if(navigator.sendBeacon){navigator.sendBeacon(u);}else{fetch(u,{mode:'no-cors'});}}catch(e){}})();</script>
 </body>
 </html>
