@@ -71,7 +71,15 @@ const pct = v => Math.min(100, Math.max(0, Math.round(v)));
 
 /* ---------- 状態保存 ---------- */
 function loadJSON(key, fb) {
-  try { return JSON.parse(localStorage.getItem(key) || fb); } catch(e) { return fb; }
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw === null || raw === undefined || raw === '') return fb;
+    const parsed = JSON.parse(raw);
+    if (parsed === null || parsed === undefined) return fb;
+    if (Array.isArray(fb) && !Array.isArray(parsed)) return fb;
+    if (fb && typeof fb === 'object' && !Array.isArray(fb) && (typeof parsed !== 'object' || Array.isArray(parsed))) return fb;
+    return parsed;
+  } catch (e) { return fb; }
 }
 function saveJSON(key, val) { localStorage.setItem(key, JSON.stringify(val)); }
 
@@ -684,10 +692,8 @@ function runPredict() {
       distBand: distMap[condDist] || '',
       surface: condSurf || '', trackCond: condTrack,
     });
-    const boost = learningBoostMap(raceName);
-    const cboost = conditionBoostMap();
     const fboost = factorBoostMap(ctx);
-    [cboost, fboost].forEach(m => Object.keys(m).forEach(k => { boost[k] = (boost[k] || 0) + m[k]; }));
+    Object.keys(fboost).forEach(k => { boost[k] = (boost[k] || 0) + fboost[k]; });
     engineRes = KEIBA_AI.scoreHorses(horses, ctx, {
       boost, topicBoost: {}, include, mode: condMode, weights: aiWeights,
     });
@@ -815,8 +821,12 @@ function showShutubaMissing() {
 /* ---------- 3WAYハイブリッド：手動出馬表エディタ ---------- */
 let manualHorses = loadJSON('keiba_manual_horses', []);
 function saveManualHorses() { saveJSON('keiba_manual_horses', manualHorses); }
-function blankManualHorse(n) {
-  return {umaban: n, name: '', waku: n, jockey: '', odds: 0, style: '', last3f: 0, sire: ''};
+function defaultWaku(umaban, total) {
+  const t = Math.max(8, total || 18);
+  return Math.min(8, Math.max(1, Math.ceil((umaban || 1) * 8 / t)));
+}
+function blankManualHorse(n, total) {
+  return {umaban: n, name: '', waku: total ? defaultWaku(n, total) : (n <= 8 ? n : defaultWaku(n, 18)), jockey: '', odds: 0, style: '', last3f: 0, sire: ''};
 }
 function addManualHorse() {
   const used = new Set(manualHorses.map(h => h.umaban));
@@ -827,7 +837,7 @@ function addManualHorse() {
 }
 function bulkManualHorses(n) {
   manualHorses = [];
-  for (let i = 1; i <= n; i++) manualHorses.push(blankManualHorse(i));
+  for (let i = 1; i <= n; i++) manualHorses.push(blankManualHorse(i, n));
   saveManualHorses(); renderManualEditor();
   document.getElementById('manual-horse-list')?.scrollIntoView({behavior:'smooth', block:'center'});
 }
@@ -909,7 +919,7 @@ function setShutubaAutoStatus(msg, warn) {
   if (el) { el.textContent = msg; el.style.color = warn ? '#ff9f0a' : 'var(--mut)'; }
 }
 function openShutubaInputs() {
-  const d = document.querySelector('#panel-race details.free-input');
+  const d = document.querySelector('#panel-predict details.free-input');
   if (d) d.open = true;
   renderManualEditor();
   document.getElementById('manual-editor')?.scrollIntoView({behavior:'smooth', block:'center'});
@@ -1043,15 +1053,15 @@ async function importShutubaClipboard() {
 }
 
 /* ---------- 馬柱（出走馬一覧）＆資金配分プラン ---------- */
-// JRA公式枠色（1-8枠）＋拡張色
+// JRA公式枠色（1白・2黒・3赤・4青・5黄・6緑・7橙・8桃）
 const FRAME_COLORS = {
-  1: ['#f2f2f2', '#333'], 2: ['#1c1c1c', '#888'], 3: ['#d64545', '#fff'],
-  4: ['#3a7bd5', '#fff'], 5: ['#e0b53f', '#333'], 6: ['#e08a3c', '#fff'],
-  7: ['#3f9e5c', '#fff'], 8: ['#b85c8f', '#fff'],
+  1: ['#f8f8f5', '#18181b'], 2: ['#18181b', '#f5f5f5'], 3: ['#d9383a', '#ffffff'],
+  4: ['#2563eb', '#ffffff'], 5: ['#eab308', '#18181b'], 6: ['#16a34a', '#ffffff'],
+  7: ['#ea580c', '#ffffff'], 8: ['#db2777', '#ffffff'],
 };
 function frameColor(waku) {
-  const c = FRAME_COLORS[waku] || ['#5a6a62', '#fff'];
-  return c;
+  const w = (waku >= 1 && waku <= 8) ? waku : (((waku - 1) % 8) + 1);
+  return FRAME_COLORS[w] || ['#5a6a62', '#fff'];
 }
 function gradeOf(score) {
   if (score == null) return '-';
@@ -1067,7 +1077,7 @@ function styleChip(style) {
   return '<span class="style-chip ' + cls + '">' + esc(v) + '</span>';
 }
 function markBadge(mark) {
-  if (!mark) return '<span style="color:#3d5a48;">-</span>';
+  if (!mark) return '<span style="color:#4b6b57;">-</span>';
   return '<span class="mark-badge mark-' + esc(mark) + '">' + esc(mark) + '</span>';
 }
 /* 出走馬を指数降順の馬柱テーブルで描画 */
@@ -1079,25 +1089,38 @@ function renderHorseTable(horses) {
     return;
   }
   const hasEngine = horses.some(h => h.score != null && h.score > 1.5);
+  const byOdds = horses.slice().sort((a, b) => (a.odds || 999) - (b.odds || 999));
+  const popMap = new Map();
+  byOdds.forEach((h, idx) => popMap.set(h.umaban, h.popularity || (idx + 1)));
   const sorted = horses.slice().sort((a, b) => (b.score || 0) - (a.score || 0));
   body.innerHTML = sorted.map((h, i) => {
-    const waku = h.waku || h.umaban;
+    const rawWaku = h.waku || h.umaban;
+    const waku = (rawWaku >= 1 && rawWaku <= 8) ? rawWaku : defaultWaku(h.umaban, horses.length);
     const fc = frameColor(waku);
     const score = h.score != null ? (hasEngine ? Math.round(h.score) : Math.round(h.score * 100)) : null;
     const pctW = score != null ? Math.max(4, Math.min(100, score)) : 0;
     const mark = h.mark || (i === 0 ? '◎' : i === 1 ? '○' : i === 2 ? '▲' : i <= 4 ? '△' : '');
     const grade = hasEngine ? gradeOf(h.score) : '-';
     const gradeCls = 'grade-' + grade;
+    const pop = popMap.get(h.umaban);
+    const bd = h.breakdown || {};
+    const fpills = [];
+    if (bd.bias > 1) fpills.push('<span class="fpill em">バイアス+' + Math.round(bd.bias) + '</span>');
+    if (bd.last3f >= 8) fpills.push('<span class="fpill">上3F</span>');
+    if (bd.jockey > 0) fpills.push('<span class="fpill">騎手</span>');
+    if (bd.blood >= 4) fpills.push('<span class="fpill">血統</span>');
+    if (bd.learn > 0) fpills.push('<span class="fpill em">学習+' + Math.round(bd.learn) + '</span>');
     return '<tr' + (i === 0 ? ' class="top1"' : '') + '>' +
-      '<td><span class="frame-badge" style="background:' + fc[0] + ';color:' + fc[1] + ';border-color:' + fc[1] + ';">' + waku + '</span></td>' +
+      '<td><span class="frame-badge" style="background:' + fc[0] + ';color:' + fc[1] + ';">' + waku + '</span></td>' +
       '<td><span class="umaban-badge">' + h.umaban + '</span></td>' +
       '<td style="text-align:left;"><div class="horse-name">' + esc(h.name || ('馬番' + h.umaban)) + '</div>' +
-      '<div class="horse-sub">' + esc(h.jockey || '騎手不明') + (h.sire ? ' ・父:' + esc(h.sire) : '') + (h.last3f ? ' ・上3F:' + h.last3f : '') + '</div></td>' +
+      '<div class="horse-sub">' + esc(h.jockey || '騎手不明') + (h.sire ? ' ・父:' + esc(h.sire) : '') + (h.last3f ? ' ・上3F:' + h.last3f : '') + '</div>' +
+      (fpills.length ? '<div class="factor-pills">' + fpills.join('') + '</div>' : '') + '</td>' +
       '<td>' + styleChip(h.style || '') + '</td>' +
-      '<td><div class="score-bar"><i style="width:' + pctW + '%"></i></div><div class="score-num" style="text-align:center;margin-top:2px;">' + (score != null ? score : '—') + '</div></td>' +
+      '<td><div class="score-bar"><i style="width:' + pctW + '%"></i></div><div class="score-num" style="text-align:center;margin-top:3px;">' + (score != null ? score : '—') + '</div></td>' +
       '<td>' + markBadge(mark) + '</td>' +
       '<td><span class="grade-badge ' + gradeCls + '">' + grade + '</span></td>' +
-      '<td style="font-weight:700;color:var(--gold-l);">' + (h.odds ? h.odds.toFixed(1) : '—') + '</td>' +
+      '<td style="font-weight:800;color:var(--gold-l);font-variant-numeric:tabular-nums;">' + (h.odds ? h.odds.toFixed(1) : '—') + (pop ? '<span class="pop-tag">' + pop + '人気</span>' : '') + '</td>' +
       '</tr>';
   }).join('');
 }
@@ -1408,6 +1431,15 @@ function evolutionLevel() {
   const nextMin = idx > 0 ? bands[idx - 1][0] : band[0] + 40;
   const prog = n >= 40 ? 100 : Math.min(100, Math.round((n - band[0]) / Math.max(1, nextMin - band[0]) * 100));
   return {lv: band[1], prog, count: n, hits, hitRate: n ? Math.round(hits / n * 100) : 0};
+}
+function resetAiWeights() {
+  if (!confirm('AIの学習重み係数を初期値にリセットしますか？（進化ログもクリアされます）')) return;
+  aiWeights = Object.assign({}, AI_WEIGHT_DEFAULTS);
+  weightLog = [];
+  saveJSON('keiba_ai_weights', aiWeights);
+  saveJSON('keiba_weight_log', weightLog);
+  renderEvolutionPanel();
+  alert('🔄 AI重み係数を初期値に戻しました');
 }
 function renderEvolutionPanel() {
   const evo = evolutionLevel();
@@ -1812,37 +1844,46 @@ function drawGauge(cv, lv, prog) {
   ctx.clearRect(0, 0, w, h);
   const cx = w / 2, cy = h - 8, r = Math.min(w / 2 - 20, h - 14);
   ctx.lineWidth = 12; ctx.lineCap = 'round';
-  ctx.strokeStyle = '#3e3e42';
+  ctx.strokeStyle = 'rgba(212, 175, 55, 0.16)';
   ctx.beginPath(); ctx.arc(cx, cy, r, Math.PI, 0); ctx.stroke();
-  const frac = (lv - 1 + prog / 100) / 10;
-  ctx.strokeStyle = '#0a84ff';
+  const frac = Math.min(1, Math.max(0.02, (lv - 1 + prog / 100) / 10));
+  const grad = ctx.createLinearGradient(cx - r, cy, cx + r, cy);
+  grad.addColorStop(0, '#176b41'); grad.addColorStop(0.55, '#34c77b'); grad.addColorStop(1, '#f3dc9b');
+  ctx.strokeStyle = grad;
   ctx.beginPath(); ctx.arc(cx, cy, r, Math.PI, Math.PI + Math.PI * frac); ctx.stroke();
-  ctx.fillStyle = '#0a84ff'; ctx.font = 'bold 22px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillStyle = '#f3dc9b'; ctx.font = 'bold 22px sans-serif'; ctx.textAlign = 'center';
   ctx.fillText('Lv.' + lv, cx, cy - r * 0.45);
-  ctx.fillStyle = '#8e8e93'; ctx.font = '11px sans-serif';
+  ctx.fillStyle = '#95b39e'; ctx.font = '11px sans-serif';
   ctx.fillText('学習進捗 ' + prog + '%', cx, cy - r * 0.45 + 18);
 }
 function drawBars(cv, stats) {
   const c = setupCanvas(cv); if (!c) return; const {ctx, w, h} = c;
   ctx.clearRect(0, 0, w, h);
-  const axes = [
+  const fCount = { track: 0, frame: 0, blood: 0, jockey: 0, lap: 0 };
+  (learnings || []).forEach(l => (l.factors || []).forEach(f => { if (fCount[f.key] !== undefined) fCount[f.key]++; }));
+  const hasFactors = Object.values(fCount).some(v => v > 0);
+  const axes = hasFactors ? [
+    ['馬場・バイアス', fCount.track], ['枠順・脚質', fCount.frame],
+    ['血統・種牡馬', fCount.blood], ['騎手・厩舎', fCount.jockey],
+    ['ラップ・展開', fCount.lap],
+  ] : [
     ['大型イベント', stats.byCat.g1], ['中央競馬', stats.byCat.jra],
     ['地方競馬', stats.byCat.nar], ['ばんえい', stats.byCat.banei],
     ['結果データ分析', stats.resultCount],
   ];
   const max = Math.max(1, ...axes.map(a => a[1]));
-  const bh = 22, gap = 8, x0 = 92, bw = w - x0 - 30;
+  const bh = 20, gap = 9, x0 = 96, bw = Math.max(40, w - x0 - 34);
   axes.forEach((a, i) => {
     const y = i * (bh + gap) + 4;
-    ctx.fillStyle = '#8e8e93'; ctx.font = '11px sans-serif'; ctx.textAlign = 'right';
-    ctx.fillText(a[0], x0 - 6, y + bh - 7);
-    ctx.fillStyle = '#2c2c2e'; ctx.fillRect(x0, y, bw, bh);
-    const fw = Math.max(4, bw * a[1] / max);
+    ctx.fillStyle = '#c8d8cc'; ctx.font = '11px sans-serif'; ctx.textAlign = 'right';
+    ctx.fillText(a[0], x0 - 8, y + bh - 6);
+    ctx.fillStyle = 'rgba(212, 175, 55, 0.1)'; ctx.fillRect(x0, y, bw, bh);
+    const fw = a[1] > 0 ? Math.max(6, bw * a[1] / max) : 3;
     const grad = ctx.createLinearGradient(x0, 0, x0 + bw, 0);
-    grad.addColorStop(0, '#0a84ff'); grad.addColorStop(1, '#64d2ff');
+    grad.addColorStop(0, '#176b41'); grad.addColorStop(0.65, '#34c77b'); grad.addColorStop(1, '#f3dc9b');
     ctx.fillStyle = grad; ctx.fillRect(x0, y, fw, bh);
-    ctx.fillStyle = '#cccccc'; ctx.font = '10px sans-serif'; ctx.textAlign = 'left';
-    ctx.fillText(String(a[1]), x0 + fw + 4, y + bh - 7);
+    ctx.fillStyle = '#f3dc9b'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText(String(a[1]), x0 + fw + 6, y + bh - 6);
   });
 }
 function drawTrend(cv) {
@@ -1868,11 +1909,11 @@ function drawTrend(cv) {
   let cum = 0;
   const pts = days.map(d => { cum += d.count; return {x: d.label, y: cum}; });
   const maxY = Math.max(1, cum);
-  const pad = 8, pw = w - pad * 2, ph = h - pad * 2 - 14;
-  ctx.strokeStyle = '#3e3e42'; ctx.lineWidth = 1;
+  const pad = 10, pw = w - pad * 2, ph = h - pad * 2 - 14;
+  ctx.strokeStyle = 'rgba(212, 175, 55, 0.25)'; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(pad, h - pad - 14); ctx.lineTo(w - pad, h - pad - 14); ctx.stroke();
   if (pts.length < 2 || maxY === 1 && cum === 0) {
-    ctx.fillStyle = '#8e8e93'; ctx.font = '11px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillStyle = '#95b39e'; ctx.font = '11px sans-serif'; ctx.textAlign = 'center';
     ctx.fillText('まだデータがありません', w / 2, h / 2); return;
   }
   const step = pw / (pts.length - 1);
@@ -1881,14 +1922,16 @@ function drawTrend(cv) {
     const x = pad + i * step, y = h - pad - 14 - (p.y / maxY) * ph;
     i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
   });
-  ctx.strokeStyle = '#0a84ff'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.strokeStyle = '#34c77b'; ctx.lineWidth = 2.5; ctx.stroke();
   ctx.lineTo(pad + (pts.length - 1) * step, h - pad - 14); ctx.lineTo(pad, h - pad - 14); ctx.closePath();
-  ctx.fillStyle = 'rgba(10,132,255,0.15)'; ctx.fill();
-  ctx.fillStyle = '#8e8e93'; ctx.font = '9px sans-serif'; ctx.textAlign = 'center';
-  ctx.fillText(pts[0].x, pad, h - 4);
-  ctx.fillText(pts[pts.length - 1].x, w - pad, h - 4);
-  ctx.fillStyle = '#0a84ff'; ctx.font = 'bold 11px sans-serif';
-  ctx.fillText('累計 ' + cum + '件', w - pad - 30, pad + 4);
+  const fillGrad = ctx.createLinearGradient(0, pad, 0, h - pad - 14);
+  fillGrad.addColorStop(0, 'rgba(52, 199, 123, 0.28)'); fillGrad.addColorStop(1, 'rgba(212, 175, 55, 0.02)');
+  ctx.fillStyle = fillGrad; ctx.fill();
+  ctx.fillStyle = '#95b39e'; ctx.font = '9px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText(pts[0].x, pad + 10, h - 4);
+  ctx.fillText(pts[pts.length - 1].x, w - pad - 10, h - 4);
+  ctx.fillStyle = '#f3dc9b'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'right';
+  ctx.fillText('累計 ' + cum + '件', w - pad, pad + 8);
 }
 /* ---------- 成績ダッシュボード ---------- */
 function renderStatsPanel() {
@@ -1952,8 +1995,14 @@ function exportBackup() {
   } else { alert('書き出しました（テキスト欄をコピーしてください）'); }
 }
 function applyBackup(data) {
-  if (!data || typeof data !== 'object') { alert('JSON形式が正しくありません'); return; }
-  BACKUP_KEYS.forEach(k => { if (data[k] !== undefined) saveJSON(k, data[k]); });
+  if (!data || typeof data !== 'object' || Array.isArray(data)) { alert('JSON形式が正しくありません'); return; }
+  BACKUP_KEYS.forEach(k => {
+    if (data[k] === undefined) return;
+    const expectObj = k.includes('venue_toggles') || k === 'keiba_ai_weights' || k === 'keiba_venue_data';
+    if (expectObj && (typeof data[k] !== 'object' || Array.isArray(data[k]) || data[k] === null)) return;
+    if (!expectObj && !Array.isArray(data[k])) return;
+    saveJSON(k, data[k]);
+  });
   venueData = loadJSON('keiba_venue_data', {});
   venueToggles = loadJSON('keiba_venue_toggles', {});
   predictionsHistory = loadJSON('keiba_predictions', []);

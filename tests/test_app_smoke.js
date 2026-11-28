@@ -11,7 +11,7 @@ function makeEl(id) {
     dataset: {}, classList: {add(){}, remove(){}, toggle(){}, contains(){return false}},
     appendChild(){}, querySelectorAll(){return []}, querySelector(){return null},
     getContext(){ return anyProxy; },
-    addEventListener(){}, click(){}, select(){},
+    addEventListener(){}, click(){}, select(){}, scrollIntoView(){},
     options: [], previousElementSibling: null,
   };
   return el;
@@ -187,6 +187,28 @@ t('育成レベルが表示', __EL__('evo-level').textContent.includes('Lv.'));
 t('重み進化ログ記録', get('weightLog').length >= 1);
 t('答え合わせ履歴に登録', get('reflections').length >= 1);
 t('重みが次回予想に反映される', get('aiWeights').oddsEdge >= 2);
+
+/* --- エッジケース：不正文字列・localStorage破損・バックアップ・重みリセット --- */
+__EL__('paste-data').value = '!@#$% 不正な文字列 テスト';
+vm.runInContext("manualHorses = [];", sandbox);
+sandbox.runPredict();
+t('不正文字列で仮想データ出ない', get('windowLastPred') === null && __EL__('res-race').textContent.includes('未読込'));
+
+store['keiba_learnings'] = '{corrupted_json';
+t('破損JSONはフォールバック配列', Array.isArray(sandbox.loadJSON('keiba_learnings', [])));
+store['keiba_learnings'] = '"wrong_type_string"';
+t('型不一致JSONはフォールバック配列', Array.isArray(sandbox.loadJSON('keiba_learnings', [])));
+store['keiba_learnings'] = 'null';
+t('null文字列はフォールバック配列', Array.isArray(sandbox.loadJSON('keiba_learnings', [])));
+
+sandbox.exportBackup();
+const exported = __EL__('backup-area').value;
+t('JSONバックアップ書き出し成功', exported.includes('keiba_ai_weights'));
+sandbox.applyBackup([1, 2, 3]);
+t('配列バックアップは拒否', sandbox.__alerts.some(a => a.includes('正しくありません')));
+
+sandbox.resetAiWeights();
+t('重みリセットでデフォルト復帰', get('aiWeights').market === 30 && get('weightLog').length === 0);
 
 console.log(`\n=== 結果: ${pass}件PASS / ${fail}件FAIL ===`);
 process.exit(fail ? 1 : 0);
