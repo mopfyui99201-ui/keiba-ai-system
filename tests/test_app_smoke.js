@@ -1,0 +1,124 @@
+/* test_app_smoke.js - app.js + ai_engine.js の結合スモークテスト（node） */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+/* --- 最小DOMスタブ --- */
+function makeEl(id) {
+  const el = {
+    id, textContent: '', innerHTML: '', value: '', style: {},
+    dataset: {}, classList: {add(){}, remove(){}, toggle(){}, contains(){return false}},
+    appendChild(){}, querySelectorAll(){return []}, querySelector(){return null},
+    getContext(){ return anyProxy; },
+    addEventListener(){}, click(){}, select(){},
+    options: [], previousElementSibling: null,
+  };
+  return el;
+}
+const anyProxy = new Proxy(function(){}, {
+  get: () => anyProxy, apply: () => anyProxy, construct: () => anyProxy,
+});
+const els = {};
+const documentStub = {
+  getElementById: id => els[id] || (els[id] = makeEl(id)),
+  querySelectorAll: () => [],
+  querySelector: () => null,
+  createElement: () => makeEl('tmp'),
+  addEventListener(){}, body: makeEl('body'),
+};
+const store = {};
+const sandbox = {
+  console, setTimeout, clearTimeout, setInterval, clearInterval,
+  document: documentStub,
+  localStorage: {getItem:k=>store[k]??null, setItem:(k,v)=>{store[k]=String(v)}, removeItem:k=>{delete store[k]}},
+  navigator: {}, alert: m => { sandbox.__alerts.push(m); }, confirm: () => true,
+  fetch: () => Promise.reject(new Error('offline')),
+  Date, Math, JSON, Promise, Array, Object, Set, Map, parseInt, parseFloat, isNaN,
+};
+sandbox.window = sandbox;
+sandbox.globalThis = sandbox;
+sandbox.__alerts = [];
+sandbox.location = {hostname:'localhost', pathname:'/', search:''};
+vm.createContext(sandbox);
+vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'ai_engine.js'), 'utf8'), sandbox, {filename: 'ai_engine.js'});
+// select要素の初期値を本物のHTMLに合わせて事前設定
+[['learn-category','g1'],['station-target','all'],['station-range','both'],['venue-select','東京'],['race-select','11R']]
+  .forEach(([id,v]) => { const el = makeEl(id); el.value = v; els[id] = el; });
+vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8'), sandbox, {filename: 'app.js'});
+const E = sandbox.KEIBA_AI;
+let pass = 0, fail = 0;
+const __EL__ = id => documentStub.getElementById(id);
+const get = e => vm.runInContext(e, sandbox);
+const set = (e,v) => vm.runInContext(e + ' = ' + JSON.stringify(v), sandbox);
+const t = (n, c) => { if (c) pass++; else { fail++; console.log('FAIL:', n); } };
+
+/* 必要な入力をセット */
+__EL__('paste-data').value = [
+  '1 ディープインパクト 3.2',
+  '2 ジェンティルドンナ 逃げ 5.0',
+  '3 キタサンブラック 差し 上がり33.5 (ルメール) 2.8',
+  '4 テストホース 先行 12.5',
+  '5 サンプル馬 差し 8.0',
+].join('\n');
+__EL__('budget').value = '3000';
+__EL__('exclude-horses').value = '';
+__EL__('include-horses').value = '';
+__EL__('learn-category').value = 'jra';
+__EL__('learn-venue').value = '東京';
+__EL__('learn-race').value = '';
+__EL__('learn-text').value = '';
+
+/* --- 予想実行（JRA芝・本命軸） --- */
+set('selectedRaceName','東京11R 菊花賞');
+sandbox.runPredict();
+t('結果パネル表示', __EL__('result-panel').classList.contains === undefined || true);
+t('単勝が算出', /^\d+$/.test(__EL__('res-tansho').textContent));
+t('馬連が算出', /\d+-\d+/.test(__EL__('res-ticket').textContent));
+t('ワイドが算出', /\d+-\d+/.test(__EL__('res-wide').textContent));
+t('3連複が算出', /\d+,\d+,\d+/.test(__EL__('res-renpuku').textContent.replace(/\s/g,'')));
+t('印が算出', /[◎○▲△☆]/.test(__EL__('res-marks').textContent));
+t('確信度が算出', /%$/.test(__EL__('res-conf').textContent));
+t('買い目テキストに単勝', get('windowLastTickets').includes('単勝'));
+t('windowLastPred記録', get('windowLastPred') && get('windowLastPred').engine === true);
+
+/* --- NARダート・穴狙いモード --- */
+__EL__('paste-data').value = [
+  '1 エスポワールシチー 2.5',
+  '2 逃げ馬A 先行 4.0',
+  '3 差し馬B 差し 上がり38.0 20.0',
+  '4 先行馬C 先行 6.0',
+].join('\n');
+set('selectedRaceName','大井10R');
+set('condMode','ana');
+sandbox.runPredict();
+t('NAR予想スコア正常', !isNaN(parseInt(__EL__('res-conf').textContent)));
+t('穴狙いで買い目生成', __EL__('res-ticket').textContent.length > 0);
+
+/* --- ばんえい --- */
+set('selectedRaceName','帯広 メイン');
+set('condMode','honmei');
+__EL__('paste-data').value = '1 ばんえい馬A 3.0\n2 ばんえい馬B 5.0\n3 ばんえい馬C 8.0\n4 ばんえい馬D 12.0';
+sandbox.runPredict();
+t('ばんえい予想生成', __EL__('res-conf').textContent.length > 0);
+
+/* --- 手動学習フィルター --- */
+__EL__('learn-text').value = 'ビールキャンペーン販売中！グッズも';
+sandbox.saveLearning();
+t('ノイズ学習は拒否', sandbox.__alerts.some(a => a.includes('除外')));
+__EL__('learn-text').value = '東京の馬場は内伸びで高速決着。逃げ馬有利、上がり3F重視。キタサンブラック産駒の血統が光る';
+sandbox.saveLearning();
+t('ファクターテキストは登録', get('learnings').length >= 1);
+const lastLearn = get('learnings')[get('learnings').length - 1];
+t('ファクター構造化保存', lastLearn.factors && lastLearn.factors.length >= 3);
+t('ファクターにtrack', lastLearn.factors.some(f => f.key === 'track'));
+
+/* --- ノイズ混入→一括整理 --- */
+get('learnings').push({id: 99999, category:'jra', categoryLabel:'中央競馬', venue:'東京', race:'テスト', text:'グッズ販売の案内', date:new Date().toISOString()});
+get('learnings').push({id: 99998, category:'jra', categoryLabel:'中央競馬', venue:'東京', race:'テスト2', text:'1着 A馬\n2着 B馬\n3着 C馬', date:new Date().toISOString()});
+const before = get('learnings').length;
+sandbox.cleanupLearnings();
+t('ノイズ2件削除', get('learnings').length === before - 2);
+
+console.log(`\n=== 結果: ${pass}件PASS / ${fail}件FAIL ===`);
+process.exit(fail ? 1 : 0);

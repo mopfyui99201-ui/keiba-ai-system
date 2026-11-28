@@ -295,3 +295,22 @@ Clineが制限停止。直前の作業は「PyInstaller廃止・純正.appバン
   - `autoCheckPending()`：`loadLatest` 完了時と autoFetch 後に、保留予想（7日以内）と同期結果の detail.entries を自動照合。一致すれば的中判定・反省学習・収支を自動記録（auto:true）。一致しないマイナー結果は従来通り手動フォームに残る
   - `toggleAutoFetch()`/`renderAutoBadge()`：設定は localStorage `keiba_autofetch` に永続化
 - 検証: node --check OK。スタブで 予想→pending登録→同期結果detail照合→自動reflection(auto:true)・pending解消、autoFetch→NG除外・nar分類・学習保存を確認
+
+## 本格競馬予想エンジン「Elizabeth Core」＋ノイズフィルタ/5大ファクター抽出（2026-11-28）
+- `ai_engine.js`（新規・window.KEIBA_AI / Node両対応）
+  - ノイズ判定 `isNoise`：販売/芸能/ゴシップ/チケット/イベント/業績系NGワード＋「競馬/レース」等の汎用語は救済しない設計（競馬場≠馬場の衝突も解消）
+  - `isResultListing`：傾向分析なし「N着」羅列を検出（行中「N着」も捕捉）
+  - `extractFactors`/`filterLearning`：5大ファクター（track馬場バイアス/frame枠順脚質/blood血統/jockey騎手厩舎/lapラップ展開）を構造化抽出
+  - `VENUE_BIAS`：JRA全10場・NAR14場・ばんえいの芝/ダート×距離帯(s/m/l)別 枠内外係数＋脚質ペース係数の定数テーブル
+  - `parseHorses`拡張：馬番/馬名/オッズ＋枠番/脚質/上がり3F/騎手/種牡馬を1行から抽出（タイム・上がり数値をオッズ誤認しない前処理付き）
+  - `scoreHorses`：市場支持30+バイアス±15+上がり3F15+騎手5+血統8+学習25を合成→総合予想指数0-100、◎○▲△☆印付け
+  - `buildTickets`：単勝/馬連/ワイド/馬単/3連複/3連単を本命軸・ハイブリッド・穴狙いモードで自動生成
+- `index.html`：馬場種別（自動/芝/ダート）・買い目モード（本命軸/ハイブリッド/穴狙い）ピル追加、結果行に印/単勝/ワイド追加、学習カードに「🧹不要データ一括整理」ボタン
+- `app.js`
+  - `runPredict`：KEIBA_AI存在時はエンジンスコアリングへ分岐（フォールバックは従来ロジック維持）。`factorBoostMap`でファクター付き学習データを条件別ブースト
+  - `saveLearning`：filterLearningでノイズ拒否＋factors構造化保存
+  - `autoFetch`/`fetchStationData`：isNoise/isResultListingでノイズ遮断（🚫除外件数表示）、抽出ファクターを【重要ファクター】として本文へ構造化追記
+  - `cleanupLearnings`：既存学習DBからノイズ・結果羅列を一括削除＋全件ファクター再抽出（答え合わせデータは保護）
+  - `setCond`をsurf対応に一般化、`setBetMode`追加、学習リストに🏷ファクターラベル表示
+- `keiba_fetch.py`：DEFAULT_NG_WORDSに芸能/ゴシップ/販売/業績系追加、DEFAULT_OK_WORDSに5大ファクター語追加、`extract_factors`/`FACTOR_KEYS`新設しsummarizeの各itemに`factors`付与（「馬場」→「馬場状態」等で競馬場衝突回避）
+- 検証: tests/test_engine.js 39件・tests/test_app_smoke.js 17件 全PASS、node --check/py_compile OK
