@@ -327,3 +327,13 @@ Clineが制限停止。直前の作業は「PyInstaller廃止・純正.appバン
   - `autoRecalc`：setCond/setBetMode末尾でレース選択or出馬表入力済みならrunPredict自動実行（ワンタップ即時更新）
   - `windowLastHorses`/`windowLastTicketsObj`で直近結果を保持
 - 検証: node --check OK、tests/test_engine.js 39件・test_app_smoke.js 26件（馬柱/配分/即時再計算/成績パネル追加）全PASS
+
+## 実戦誤認防止＆出馬表即時取込＆根拠明記（2026-11-28 追記）
+- `app.js` runPredict：出馬表3頭未満なら仮想予想を一切生成せず `showShutubaMissing()` で「⚠️ 出馬表データ未読込」警告パネル＋馬柱/資金配分を空表示に（「参考予想」「馬番18」等の仮想データは完全廃止）。fallback変数・hashSeed予想経路を削除
+- `showShutubaMissing`：全結果欄を「-」にし、取込方法を明示。windowLastPred/Tickets/Horsesをクリアして答え合わせ誤爆も防止
+- `horseFactorEvidence`：エンジンのscore内訳(bias/last3f/jockey/blood/learn/market)を日本語根拠文に変換し上位5頭分をres-evidenceへ。学習ファクター0件時は「⚠️ 学習ファクター未登録（基礎アルゴリズムのみで計算）」を先頭表示
+- `importShutubaClipboard`：navigator.clipboard.readTextでワンタップ取込（拒否時は貼付誘導）
+- 学習レコードに `url` フィールド追加（autofetch/station取得元を保存）、renderLearnListに「🔗 ソース元を開く」リンク表示
+- `index.html`：予想タブ②と学習タブに「🔗 外部情報・出馬表リンク集」（JRA/netkeiba中央・地方/NAR/ばんえい十勝/Yahoo!競馬）を.link-gridで設置
+- `ai_engine.js` parseHorseLine全面強化：netkeiba/JRA/Yahoo丸ごとコピー対応。【タグ】除去、N枠→馬番解決、単勝/オッズ/oddsラベル優先のオッズ抽出、人気・斤量・馬体重・タイム・日付の数値をオッズ候補から除外、性齢/斤量/人気/脚質/騎手/血統を構造化取得、馬名からタグ・券種語・騎手名を除去。scoreHorsesは内訳を `h.breakdown` として保持（根拠表示用）
+- 検証: test_engine 39件/test_app_smoke 26件 全PASS、node --check OK

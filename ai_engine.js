@@ -142,46 +142,145 @@ const JOCKEY_WORDS = [
   '小林美', '本田', '原', '田辺', '松山', '坂井', '和田', '柴田',
 ];
 
-/** 1行分の出走馬データを解析。馬番・馬名・オッズ＋枠/脚質/上がり3F/騎手/血統を抽出 */
+/* 出走馬1行のスマート解析（netkeiba/JRA/Yahoo等のコピペ文字列対応）
+ * 抽出: 枠番・馬番・馬名・騎手・脚質・上がり3F・性齢/斤量・単勝オッズ/人気・血統
+ * 数値の誤認防止: タイム・上がり・日付・枠番・馬番・人気・斤量・馬体重をオッズ候補から除外
+ */
 function parseHorseLine(line) {
   line = String(line || '').trim();
   if (!line) return null;
-  // タイム・上がり3F・日付等の数値を除いた「馬番/馬名/オッズ」解析用テキスト
-  const work = line
-    .replace(/\d{1,2}:\d{2}\.\d/g, ' ')      // タイム 1:35.0
-    .replace(/上がり[：:\s]*\d{1,2}\.\d/g, ' ') // 上がり3F
-    .replace(/\d{4}年\d{1,2}月\d{1,2}日/g, ' ');
-  const nums = work.match(/\d+(?:\.\d+)?/g);
-  if (!nums || nums.length < 2) return null;
-  const umaban = parseInt(nums[0], 10);
-  if (!(umaban >= 1 && umaban <= 18)) return null;
-  const odds = parseFloat(nums[nums.length - 1]);
-  if (!(odds > 0)) return null;
+  // 明らかな非出走馬行を除外（見出し・条件行・血統/調教メモ行）
+  if (/競馬場|開催要綱|コースレコード|発走時刻|天候|馬場状態[：:]|距離[：:]|トラックバイアス|脚質傾向|血統表|父馬|母馬|調教師[：:]|厩舎[：:]/.test(line) && !/(\d{1,2})\s*番?\s*\S{2,}/.test(line)) return null;
+
   const h = {
-    umaban, odds,
-    name: work.replace(/^\d+\s*/, '').replace(/[\d.,]+\s*$/, '').replace(/[（(][^）)]*[）)]/g, '').trim() || ('馬番' + umaban),
-    waku: umaban, style: '', last3f: 0, jockey: '', sire: '',
+    umaban: 0, odds: 0, name: '', waku: 0, style: '', last3f: 0,
+    jockey: '', sire: '', sexAge: '', weight: '', popularity: 0,
   };
-  // 枠番
-  const wm = line.match(/(\d{1,2})\s*枠/);
-  if (wm) h.waku = parseInt(wm[1], 10);
-  // 脚質
+
+  // --- 枠番: 「N枠」または行頭「N 」パターン。なければ馬番を枠番とみなす ---
+  const wakuM = line.match(/(\d{1,2})\s*枠/);
+  // --- 馬番: 「N枠」の直後の数値、なければ先頭の1-18の数値（枠番数値は除外） ---
+  let umaban = 0;
+  if (wakuM) {
+    h.waku = parseInt(wakuM[1], 10);
+    const after = line.slice(wakuM.index + wakuM[0].length);
+    const nm = after.match(/(\d{1,2})/);
+    if (nm) umaban = parseInt(nm[1], 10);
+  }
+  if (!(umaban >= 1 && umaban <= 18)) {
+    // 「N番」明示 or 先頭数値（「N枠」の数値自体はスキップ）
+    const banM = line.match(/(\d{1,2})\s*番(?![\d枠])/);
+    const headM = line.match(/^\s*(\d{1,2})(?!\d)/);
+    const cand = banM ? parseInt(banM[1], 10) : (headM ? parseInt(headM[1], 10) : 0);
+    // 先頭が枠番表記なら次の数値を馬番に
+    if (wakuM && headM && parseInt(headM[1], 10) === h.waku) {
+      const rest = line.slice(headM[0].length);
+      const nm2 = rest.match(/(\d{1,2})/);
+      umaban = nm2 ? parseInt(nm2[1], 10) : 0;
+    } else {
+      umaban = cand;
+    }
+  }
+  if (!(umaban >= 1 && umaban <= 18)) return null;
+  h.umaban = umaban;
+  if (!h.waku) h.waku = umaban;
+
+  // --- 数値トークン収集（オッズ候補判定用。位置つき） ---
+  const work = line
+    .replace(/\d{1,2}:\d{2}\.\d/g, ' ')          // タイム 1:35.0
+    .replace(/上がり[：:\s]*\d{1,2}\.\d/g, ' ')   // 上がり3F
+    .replace(/\d{4}年\d{1,2}月\d{1,2}日/g, ' ')   // 日付
+    .replace(/\d{1,2}月\d{1,2}日/g, ' ')
+    .replace(/\d{1,2}R/g, ' ');                   // レース番号
+  // 人気・斤量・馬体重・枠/馬番の数値を除去
+  const cleaned = work
+    .replace(/\d{1,2}\s*人気/g, ' ')
+    .replace(/斤量[：:\s]*\d{2}\.?\d*/g, ' ')
+    .replace(/馬体重[：:\s]*\d{3}/g, ' ')
+    .replace(/\d{2,3}\.\d(?=\s|$)/g, (m, off, s) => s.slice(0, off) && /斤量|馬体重/.test(s.slice(Math.max(0, off - 6), off)) ? ' ' : m)
+    .replace(/(\d{1,2})\s*枠/g, ' ')
+    .replace(new RegExp('(^|\\s)' + umaban + '(\\s|$)'), '$1 ');
+  const tokens = [];
+  const numRe = /(\d+(?:\.\d+)?)/g;
+  let nm;
+  while ((nm = numRe.exec(cleaned))) {
+    tokens.push({v: parseFloat(nm[1]), i: nm.index, raw: nm[1]});
+  }
+  // --- オッズ決定: ラベル優先 → 小数 or >18の数値の末尾 → 整数>1の末尾 ---
+  const labeled = line.match(/(?:単勝|オッズ|odds)[：:\s]*(\d+\.?\d*)/i) || line.match(/(\d+\.\d)\s*倍/);
+  let odds = 0;
+  if (labeled) odds = parseFloat(labeled[1]);
+  if (!(odds > 0)) {
+    const cands = tokens.filter(t => t.v >= 1.5 && t.v <= 300 && !(t.v >= 50 && t.v <= 62 && Number.isInteger(t.v) === false && t.v === Math.floor(t.v)));
+    // 斤量(50-62の小数1桁)っぽいものを除外
+    const realCands = cands.filter(t => !(t.v >= 49 && t.v <= 63 && /^\d{2}\.\d$/.test(t.raw)));
+    const pool = realCands.length ? realCands : cands;
+    if (pool.length) odds = pool[pool.length - 1].v;
+  }
+  if (!(odds > 0)) odds = 10; // オッズ不明時は中穴扱い（推定値）
+  h.odds = odds;
+
+  // --- 人気 ---
+  const popM = line.match(/(\d{1,2})\s*人気/);
+  if (popM) h.popularity = parseInt(popM[1], 10);
+
+  // --- 枠番（未取得なら馬番） ---
+  if (!h.waku) h.waku = umaban;
+
+  // --- 脚質 ---
   const st = STYLE_WORDS.find(w => line.indexOf(w) !== -1);
   if (st) h.style = st === '追い込み' ? '追込' : st;
-  // 上がり3F（「上がり34.5」または末尾の30.x〜45.x）
+
+  // --- 上がり3F ---
   const l3 = line.match(/上がり[：:\s]*(\d{1,2}\.\d)/) || line.match(/(3[0-9]\.\d|4[0-5]\.\d)(?!\d)/g);
   if (l3) {
     const v = parseFloat(Array.isArray(l3) ? l3[l3.length - 1] : l3[1]);
     if (v >= 28 && v <= 50) h.last3f = v;
   }
-  // 騎手（括弧内 or 騎手名キーワード）
+
+  // --- 騎手 ---
   const jm = line.match(/[（(]([^）)]{2,12})[）)]/);
   if (jm) h.jockey = jm[1];
+  const kw = line.match(/騎手[：:\s]*([^\s　、。()（）]{2,8})/);
+  if (kw && !h.jockey) h.jockey = kw[1];
   const jw = JOCKEY_WORDS.find(w => line.indexOf(w) !== -1);
   if (jw && h.jockey.indexOf(jw) === -1) h.jockey = (h.jockey ? h.jockey + ' ' : '') + jw;
-  // 血統（種牡馬キーワード）
+
+  // --- 性齢・斤量 ---
+  const sm = line.match(/([牡牝セ騸])\s*(\d{1,2})/);
+  if (sm) h.sexAge = sm[1] + sm[2];
+  const wt = line.match(/斤量[：:\s]*(\d{2}\.?\d*)/) || line.match(/([5-6]\d\.\d)(?=\s|$)/);
+  if (wt) h.weight = wt[1];
+
+  // --- 血統（種牡馬キーワード） ---
   const sw = SIRE_WORDS.find(w => line.indexOf(w) !== -1);
   if (sw) h.sire = sw;
+
+  // --- 馬名: 行頭の枠/馬番/性齢/斤量/括弧/脚質/数値・タグ・券種語・騎手名を除去 ---
+  let name = line
+    .replace(/【[^】]*】/g, ' ')
+    .replace(/\[[^\]]*\]/g, ' ')
+    .replace(/\([^)]*\)|（[^）]*）/g, ' ')
+    .replace(/^\s*\d{1,2}\s*枠/, ' ')
+    .replace(new RegExp('^\\s*' + umaban + '\\s*番?'), ' ')
+    .replace(/^\s*\d{1,2}\s+/, ' ')
+    .replace(/\d{1,2}\s*番(?![\d人])/g, ' ')
+    .replace(/単勝|馬連|馬単|ワイド|3連複|三連複|3連単|三連単|複勝/g, ' ')
+    .replace(/斤量[：:\s]*\d{2}\.?\d*/g, ' ')
+    .replace(/馬体重[：:\s]*\d{3}/g, ' ')
+    .replace(/\d{1,2}\s*人気/g, ' ')
+    .replace(/上がり[：:\s]*\d{1,2}\.\d/g, ' ')
+    .replace(/騎手[：:\s]*\S{2,8}/g, ' ')
+    .replace(/牡\d{1,2}|牝\d{1,2}|セ\d{1,2}|騸\d{1,2}/g, ' ')
+    .replace(new RegExp(STYLE_WORDS.join('|'), 'g'), ' ')
+    .replace(/\d{1,2}:\d{2}\.\d/g, ' ')
+    .replace(/\d+(?:\.\d+)?/g, ' ')   // 残りの数値（オッズ等）は馬名から除去
+    .replace(/[\s　]+/g, ' ')
+    .trim();
+  // 騎手名・血統名が馬名に残った場合は除去
+  if (h.jockey) name = name.split(h.jockey.trim()).join(' ').replace(/[\s　]+/g, ' ').trim();
+  if (h.sire && name === h.sire) name = '';
+  h.name = name || ('馬番' + umaban);
   return h;
 }
 
@@ -426,6 +525,7 @@ function scoreHorses(horses, ctx, opts) {
   const rawMax = Math.max.apply(null, ranked.map(h => h._raw));
   ranked.forEach(h => {
     h.score = Math.max(5, Math.min(100, Math.round(h._raw / Math.max(rawMax, 1) * 100)));
+    h.breakdown = h._bd; // 根拠表示用に内訳を保持
     delete h._bd; delete h._raw;
   });
   ranked.sort((a, b) => b.score - a.score || a.odds - b.odds);

@@ -201,6 +201,9 @@ table.horse-table tr.top1 td { background: rgba(217,180,91,0.07); }
 .latest-ai textarea { width: 100%; min-height: 60px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; color: #c8d8cc; font-family: Menlo, monospace; font-size: 11px; resize: vertical; }
 
 /* 学習・履歴 */
+.link-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0; }
+.link-grid a { display: block; text-align: center; font-size: 11px; padding: 8px 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; color: var(--blue); text-decoration: none; }
+.link-grid a:hover { background: var(--turf-d); color: #fff; }
 .history-box, .learn-list { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-top: 10px; font-size: 12px; max-height: 200px; overflow-y: auto; }
 .history-box div, .learn-item { padding: 6px 0; border-bottom: 1px solid #1c3325; color: var(--mut); }
 .learn-item { color: #c8d8cc; }
@@ -301,6 +304,17 @@ canvas { display: block; }
       <summary>✏️ 出馬表を貼り付け（馬番・馬名・オッズ＋脚質/上がり/騎手/血統）</summary>
       <textarea id="paste-data" class="paste-area" placeholder="例：&#10;1 ディープインパクト 3.2&#10;2 ジェンティルドンナ 逃げ 5.0&#10;3 キタサンブラック 差し 上がり33.5 (ルメール) 2.8"></textarea>
       <div class="format-hint">拡張形式：<code>馬番 馬名 脚質(逃げ/先行/差し/追込) 上がり3F (騎手) オッズ</code> — 分かる範囲で入力するほど指数精度が上がります</div>
+      <button class="btn btn-primary btn-block" style="margin-top:8px;" onclick="importShutubaClipboard()">📋 クリップボードから出馬表を一発取込</button>
+      <div class="format-hint" style="margin-top:4px;">netkeiba / JRA / Yahoo!競馬の画面を丸ごとコピーしても、ノイズを自動除去して馬番・馬名・騎手・オッズ・性齢斤量を抽出します</div>
+      <h4 style="margin-top:10px;">🔗 外部情報・出馬表リンク集</h4>
+      <div class="link-grid">
+        <a href="https://www.jra.go.jp/keiba/" target="_blank" rel="noopener">🏇 JRA出馬表・結果</a>
+        <a href="https://race.netkeiba.com/" target="_blank" rel="noopener">📋 netkeiba中央</a>
+        <a href="https://nar.netkeiba.com/" target="_blank" rel="noopener">🐎 netkeiba地方</a>
+        <a href="https://www.keiba.go.jp/" target="_blank" rel="noopener">🏟 NAR地方競馬</a>
+        <a href="https://www.banei-keiba.go.jp/" target="_blank" rel="noopener">🛷 ばんえい十勝</a>
+        <a href="https://keiba.yahoo.co.jp/" target="_blank" rel="noopener">🥇 Yahoo!競馬</a>
+      </div>
     </details>
     <div class="field" style="margin-top:10px;">
       <label>③ 予算（金額）</label>
@@ -497,6 +511,15 @@ canvas { display: block; }
     </div>
     <h4>🗂 覚えさせた学習リスト（🏷は5大ファクタータグ）</h4>
     <div class="learn-list" id="learn-list"></div>
+    <h4 style="margin-top:10px;">🔗 外部情報・出馬表リンク集</h4>
+    <div class="link-grid">
+      <a href="https://www.jra.go.jp/keiba/" target="_blank" rel="noopener">🏇 JRA出馬表・結果</a>
+      <a href="https://race.netkeiba.com/" target="_blank" rel="noopener">📋 netkeiba中央</a>
+      <a href="https://nar.netkeiba.com/" target="_blank" rel="noopener">🐎 netkeiba地方</a>
+      <a href="https://www.keiba.go.jp/" target="_blank" rel="noopener">🏟 NAR地方競馬</a>
+      <a href="https://www.banei-keiba.go.jp/" target="_blank" rel="noopener">🛷 ばんえい十勝</a>
+      <a href="https://keiba.yahoo.co.jp/" target="_blank" rel="noopener">🥇 Yahoo!競馬</a>
+    </div>
   </div>
 
   <div class="card">

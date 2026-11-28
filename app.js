@@ -666,14 +666,16 @@ function runPredict() {
   Object.keys(cboost).forEach(k => { boost[k] = (boost[k] || 0) + cboost[k]; });
 
   let horses = parseHorses(raw).filter(h => !exclude.has(h.umaban));
-  let fallback = false;
-  let engineRes = null, tickets = null, paceNote = '';
+  let engineRes = null, tickets = null, paceNote = '', ctx = null;
 
-  if (horses.length >= 3 && window.KEIBA_AI && KEIBA_AI.scoreHorses) {
+  /* 出馬表が未読込なら仮想データは一切生成せず、明確な未読込警告を表示して終了 */
+  if (horses.length < 3) { showShutubaMissing(); return; }
+
+  if (window.KEIBA_AI && KEIBA_AI.scoreHorses) {
     /* 本格エンジン：コース/枠/脚質バイアス＋上がり3F＋騎手＋血統＋学習ファクターで採点 */
     const venue = venueOfRace(raceName) || '';
     const distMap = {'短距離':'s','マイル':'m','中距離':'l','長距離':'l'};
-    const ctx = KEIBA_AI.buildContext({
+    ctx = KEIBA_AI.buildContext({
       raceName, venue: venue || undefined,
       distBand: distMap[condDist] || '',
       surface: condSurf || '', trackCond: condTrack,
@@ -688,32 +690,19 @@ function runPredict() {
     horses = engineRes.ranked;
     tickets = KEIBA_AI.buildTickets(horses, condMode);
     paceNote = engineRes.pace === 'high' ? 'ハイペース想定' : engineRes.pace === 'slow' ? 'スロー想定' : '平均ペース想定';
-  } else if (horses.length >= 3) {
+  } else {
     horses.forEach(h => {
       let s = (1 / h.odds) * (include.has(h.umaban) ? 1.8 : 1);
       if (boost[h.umaban]) s *= 1 + Math.min(boost[h.umaban], 5) * 0.15;
       h.score = s;
     });
     horses.sort((a, b) => b.score - a.score);
-  } else {
-    /* 出馬表データなし → 学習データ＋レース名シードで参考予想 */
-    fallback = true;
-    const pool = [];
-    for (let n = 1; n <= 18; n++) {
-      if (exclude.has(n)) continue;
-      let s = ((hashSeed(raceName + ':' + n) % 1000) / 1000);
-      if (boost[n]) s += Math.min(boost[n], 5) * 0.15;
-      if (include.has(n)) s += 0.3;
-      pool.push({umaban: n, name: '馬番' + n, odds: 5.0, score: s});
-    }
-    pool.sort((a, b) => b.score - a.score);
-    horses = pool;
   }
   if (horses.length < 3) { alert('予想に必要なデータが不足しています'); return; }
 
   const top = horses.slice(0, 3);
   const next3 = horses.slice(3, 6);
-  const favOdds = fallback ? 6.0 : top[0].odds;
+  const favOdds = top[0].odds;
   const legacyT1 = top[0].umaban + '-' + top[1].umaban;
   const legacyT2 = top[0].umaban + ',' + top[1].umaban + '-' + top[2].umaban;
   const legacyT3 = top[0].umaban + ',' + top[1].umaban + ',' + top[2].umaban + (next3.length ? '-' + next3.map(h=>h.umaban).join(',') : '');
@@ -723,8 +712,7 @@ function runPredict() {
   if (tickets && engineRes) {
     /* エンジンスコアリング結果：指数差から確信度を算出 */
     const gap = horses.length > 1 ? Math.max(0, horses[0].score - horses[1].score) : 10;
-    conf = pct(fallback ? Math.max(45, Math.min(70, Math.round(70 - favOdds)))
-      : Math.max(50, Math.min(97, Math.round(52 + gap * 2.2))));
+    conf = pct(Math.max(50, Math.min(97, Math.round(52 + gap * 2.2))));
     marksTxt = tickets.marks || '-';
     tanshoTxt = tickets.tansho.length ? tickets.tansho.join(' ') : '-';
     t1 = tickets.umaren.length ? tickets.umaren.join(' / ') : legacyT1;
@@ -733,9 +721,7 @@ function runPredict() {
     t3 = tickets.sanrenpuku.length ? tickets.sanrenpuku.join(' / ') : legacyT3;
     tan = tickets.sanrentan || legacyTan;
   } else {
-    conf = pct(fallback
-      ? Math.max(45, Math.min(70, Math.round(70 - favOdds)))
-      : Math.max(50, Math.min(98, Math.round(98 - favOdds * 9))));
+    conf = pct(Math.max(50, Math.min(98, Math.round(98 - favOdds * 9))));
     t1 = legacyT1; t2 = legacyT2; t3 = legacyT3; tan = legacyTan;
   }
 
@@ -745,7 +731,7 @@ function runPredict() {
   const w4 = Math.max(0, budget - w1 - w2 - w3);
   const budgetText = '馬連 ' + w1 + '円 / 馬単 ' + w2 + '円 / 3連複 ' + w3 + '円 / 3連単 ' + w4 + '円（計 ' + (w1+w2+w3+w4) + '円）';
 
-  document.getElementById('res-race').textContent = raceName + (fallback ? '（参考予想）' : '（' + horses.length + '頭解析）');
+  document.getElementById('res-race').textContent = raceName + '（' + horses.length + '頭解析・実データ）';
   document.getElementById('res-conf').textContent = conf + '%';
   document.getElementById('res-stars').textContent = starStr(conf);
   const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
@@ -762,21 +748,27 @@ function runPredict() {
   const cev = conditionEvidence();
   if (cev && !ev.includes(cev)) ev.push(cev);
   if (paceNote) ev.push('📐 ' + paceNote + '（AIコース分析）');
+  /* 実在出馬表×学習ファクターの根拠を馬ごとに明記（空欄にならないよう必ず生成） */
+  const factorEvidence = horseFactorEvidence(horses.slice(0, 5), ctx);
+  factorEvidence.forEach(s => { if (!ev.includes(s)) ev.push(s); });
+  /* 学習ファクター0件の正直なステータス表示 */
+  const factorCount = learnings.filter(l => l.factors && l.factors.length).length;
+  if (!factorCount) ev.unshift('⚠️ 学習ファクター未登録（基礎アルゴリズムのみで計算）');
   const evEl = document.getElementById('res-evidence');
   if (evEl) evEl.textContent = ev.length ? ev.join(' ／ ') : '-';
   document.getElementById('result-panel').classList.add('show');
 
-  document.getElementById('target-content').textContent = raceName + '：' + t1 + ' / ' + t2 + (fallback ? '（参考）' : '');
+  document.getElementById('target-content').textContent = raceName + '：' + t1 + ' / ' + t2;
   document.getElementById('target-exp').textContent = '期待度 ' + conf + '%';
   document.getElementById('target-stars').textContent = starStr(conf);
 
-  windowLastTickets = 'レース: ' + raceName + (fallback ? '（参考予想）' : '') +
+  windowLastTickets = 'レース: ' + raceName +
     (tanshoTxt !== '-' ? '\n単勝 ' + tanshoTxt : '') +
     '\n馬連 ' + t1 + ' (' + w1 + '円)' +
     (wideTxt !== '-' ? '\nワイド ' + wideTxt : '') +
     '\n馬単 ' + t2.replace(/,/g, '→') + ' (' + w2 + '円)\n3連複 ' + t3 + ' (' + w3 + '円)\n3連単 ' + tan + ' (' + w4 + '円)';
   windowLastPred = {
-    raceName, venue: venueOfRace(raceName), budget, fallback,
+    raceName, venue: venueOfRace(raceName), budget,
     mode: condMode, marks: marksTxt, engine: !!engineRes,
     top: [top[0].umaban, top[1].umaban, top[2].umaban],
     next3: next3.map(h => h.umaban),
@@ -796,6 +788,63 @@ function runPredict() {
   windowLastTicketsObj = tickets;
   renderHorseTable(horses);
   renderBudgetPlan(budget);
+}
+
+/* 出馬表未読込時：仮想予想は一切出さず、未読込であることを大きく明示 */
+function showShutubaMissing() {
+  const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  setTxt('res-race', '⚠️ 出馬表データ未読込');
+  setTxt('res-conf', '-'); setTxt('res-stars', '-'); setTxt('res-topscore', '-');
+  setTxt('res-marks', '-'); setTxt('res-tansho', '-'); setTxt('res-ticket', '-');
+  setTxt('res-wide', '-'); setTxt('res-waku', '-'); setTxt('res-renpuku', '-');
+  setTxt('res-sanrentan', '-'); setTxt('res-budget', '-');
+  setTxt('res-evidence', '上部の『出馬表・外部リンク』から対象レースの出馬表をコピーして貼り付けてください');
+  document.getElementById('result-panel').classList.add('show');
+  const body = document.getElementById('horse-body');
+  if (body) body.innerHTML = '<tr><td colspan="8" style="color:var(--mut);padding:16px;text-align:center;">⚠️ 出馬表データ未読込<br><span style="font-size:11px;">下の『📋 クリップボードから出馬表を一発取込』またはテキスト貼付欄に出馬表を貼り付けてください</span></td></tr>';
+  const bp = document.getElementById('budget-plan');
+  if (bp) bp.innerHTML = '<p style="font-size:11px;color:var(--mut);">出馬表取込後に資金配分を計算します</p>';
+  windowLastHorses = []; windowLastTicketsObj = null; windowLastTickets = ''; windowLastPred = null;
+}
+/* 馬ごとのスコア内訳を日本語の根拠文に変換（上位5頭分） */
+function horseFactorEvidence(horses, ctx) {
+  const out = [];
+  if (!window.KEIBA_AI || !horses || !horses.length) return out;
+  const venueLabel = ctx && ctx.venue ? ctx.venue : '';
+  const condLabel = (ctx && ctx.surface ? ctx.surface : '') + (ctx && ctx.distBand === 's' ? '短距離' : ctx && ctx.distBand === 'm' ? 'マイル' : ctx && ctx.distBand === 'l' ? '中長距離' : '');
+  horses.forEach((h, i) => {
+    const bd = h.breakdown || {};
+    const parts = [];
+    if (bd.bias != null && Math.abs(bd.bias) >= 1) {
+      parts.push((bd.bias > 0 ? 'コース・枠順・脚質バイアス適合(+' : 'コース・枠順・脚質バイアス不利(') + bd.bias + ')');
+    }
+    if (bd.last3f >= 10) parts.push('上がり3Fが上位評価');
+    else if (bd.last3f >= 5) parts.push('上がり3Fまずまず');
+    if (bd.jockey > 0) parts.push('騎手データ評価(+' + bd.jockey + ')');
+    if (bd.blood >= 8) parts.push('コース適性のある好走血統(+' + bd.blood + ')');
+    else if (bd.blood > 0) parts.push('血統キーワード一致(+' + bd.blood + ')');
+    if (bd.learn > 0) parts.push('学習済み5要素ファクター一致(+' + bd.learn + ')');
+    if (bd.market != null && bd.market >= 15) parts.push('市場人気の裏付け(支持度' + bd.market + ')');
+    if (!parts.length) parts.push('基礎能力スコア中心');
+    const cond = [venueLabel, condLabel].filter(Boolean).join('・') || 'コース条件';
+    out.push((h.mark || '') + h.umaban + '番' + (h.name ? ' ' + h.name : '') + '：指数' + Math.round(h.score || 0) + '（' + cond + '：' + parts.join('、') + '）');
+  });
+  return out;
+}
+/* クリップボードから出馬表を一発取込（権限が無ければ貼付欄へ誘導） */
+async function importShutubaClipboard() {
+  const ta = document.getElementById('paste-data');
+  if (!ta) return;
+  try {
+    const text = await navigator.clipboard.readText();
+    if (!text || !text.trim()) { alert('クリップボードが空です。先に出馬表をコピーしてください'); return; }
+    ta.value = text;
+    ta.dispatchEvent(new Event('input'));
+    alert('📋 クリップボードから出馬表を取り込みました（' + text.trim().split('\n').length + '行）\n内容を確認して「🤖 AI予想を実行」を押してください');
+  } catch (e) {
+    ta.focus();
+    alert('⚠️ クリップボード読み取りが許可されませんでした。\n出馬表をコピー後、下のテキスト欄に貼り付けてください（Ctrl/⌘+V）');
+  }
 }
 
 /* ---------- 馬柱（出走馬一覧）＆資金配分プラン ---------- */
@@ -1068,7 +1117,8 @@ function renderLearnList() {
     '<span class="li-btns"><button class="edit" onclick="editLearning(' + l.id + ')">編集</button>' +
     '<button class="del" onclick="deleteLearning(' + l.id + ')">削除</button></span></div>' +
     '<div class="li-meta">' + esc(new Date(l.date).toLocaleString('ja-JP')) +
-    (l.factors && l.factors.length ? '　🏷 ' + l.factors.map(f => esc(f.label)).join(' / ') : '') + '</div>' +
+    (l.factors && l.factors.length ? '　🏷 ' + l.factors.map(f => esc(f.label)).join(' / ') : '') +
+    (l.url ? '　<a class="li-src" href="' + esc(l.url) + '" target="_blank" rel="noopener">🔗 ソース元を開く</a>' : '') + '</div>' +
     (l.text ? '<div class="li-text">' + esc(l.text.slice(0, 200)) + (l.text.length > 200 ? '…' : '') + '</div>' : '') +
     '</div>'
   ).join('');
@@ -1359,6 +1409,7 @@ async function fetchStationData() {
       text: '【外部取得 ' + (kind === 'results' ? '結果' : '予定') + '】' + it.title + (it.builtin ? '（内蔵DB）' : it.synced ? '（管理画面同期）' : '（外部RSS）') + factorText,
       factors,
       date: new Date().toISOString(), source: 'station',
+      url: it.link || '',
     };
     if (!learnings.some(l => l.race === rec.race && l.category === cat)) { learnings.push(rec); added++; }
     else skipped++;
@@ -1648,6 +1699,7 @@ async function autoFetch(force) {
       text: '【自動収集 ' + (kind === 'results' ? '結果' : 'ニュース') + '】' + it.title + factorText,
       factors,
       date: new Date().toISOString(), source: 'autofetch',
+      url: it.link || '',
     });
     stationItems.push({id: Date.now(), title: it.title, url: it.link, date: it.date, kind, genre: cat, venue: ven});
     added++;
