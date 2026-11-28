@@ -665,7 +665,7 @@ function runPredict() {
   const cboost = conditionBoostMap();
   Object.keys(cboost).forEach(k => { boost[k] = (boost[k] || 0) + cboost[k]; });
 
-  let horses = parseHorses(raw).filter(h => !exclude.has(h.umaban));
+  let horses = combinedHorses(raw).filter(h => !exclude.has(h.umaban));
   let engineRes = null, tickets = null, paceNote = '', ctx = null;
 
   /* 出馬表が未読込なら仮想データは一切生成せず、明確な未読込警告を表示して終了 */
@@ -798,13 +798,202 @@ function showShutubaMissing() {
   setTxt('res-marks', '-'); setTxt('res-tansho', '-'); setTxt('res-ticket', '-');
   setTxt('res-wide', '-'); setTxt('res-waku', '-'); setTxt('res-renpuku', '-');
   setTxt('res-sanrentan', '-'); setTxt('res-budget', '-');
-  setTxt('res-evidence', '上部の『出馬表・外部リンク』から対象レースの出馬表をコピーして貼り付けてください');
+  setTxt('res-evidence', '自動取得または下の『出馬表コピペ貼付／手動入力』から出走馬を登録してください');
   document.getElementById('result-panel').classList.add('show');
   const body = document.getElementById('horse-body');
-  if (body) body.innerHTML = '<tr><td colspan="8" style="color:var(--mut);padding:16px;text-align:center;">⚠️ 出馬表データ未読込<br><span style="font-size:11px;">下の『📋 クリップボードから出馬表を一発取込』またはテキスト貼付欄に出馬表を貼り付けてください</span></td></tr>';
+  if (body) body.innerHTML = '<tr><td colspan="8" style="color:var(--mut);padding:16px;text-align:center;">⚠️ 出馬表データ未読込<br><span style="font-size:11px;">自動取得ボタン／クリップボード取込／テキスト貼付／下の手動入力エディタから出走馬を登録してください</span></td></tr>';
   const bp = document.getElementById('budget-plan');
   if (bp) bp.innerHTML = '<p style="font-size:11px;color:var(--mut);">出馬表取込後に資金配分を計算します</p>';
   windowLastHorses = []; windowLastTicketsObj = null; windowLastTickets = ''; windowLastPred = null;
+}
+/* ---------- 3WAYハイブリッド：手動出馬表エディタ ---------- */
+let manualHorses = loadJSON('keiba_manual_horses', []);
+function saveManualHorses() { saveJSON('keiba_manual_horses', manualHorses); }
+function blankManualHorse(n) {
+  return {umaban: n, name: '', waku: n, jockey: '', odds: 0, style: '', last3f: 0, sire: ''};
+}
+function addManualHorse() {
+  const used = new Set(manualHorses.map(h => h.umaban));
+  let n = 1; while (used.has(n) && n <= 18) n++;
+  if (n > 18) { alert('馬番は18頭までです'); return; }
+  manualHorses.push(blankManualHorse(n));
+  saveManualHorses(); renderManualEditor();
+}
+function bulkManualHorses(n) {
+  manualHorses = [];
+  for (let i = 1; i <= n; i++) manualHorses.push(blankManualHorse(i));
+  saveManualHorses(); renderManualEditor();
+  document.getElementById('manual-horse-list')?.scrollIntoView({behavior:'smooth', block:'center'});
+}
+function deleteManualHorse(i) {
+  manualHorses.splice(i, 1);
+  saveManualHorses(); renderManualEditor();
+}
+function clearManualHorses() {
+  if (!manualHorses.length || confirm('手動入力した出馬表をすべて削除しますか？')) {
+    manualHorses = []; saveManualHorses(); renderManualEditor();
+  }
+}
+function updateManualField(i, field, val) {
+  if (!manualHorses[i]) return;
+  if (field === 'umaban' || field === 'waku') {
+    const v = parseInt(val, 10);
+    manualHorses[i][field] = (v >= 1 && v <= 18) ? v : manualHorses[i][field];
+  } else if (field === 'odds') {
+    const v = parseFloat(val);
+    manualHorses[i][field] = (v > 0) ? v : 0;
+  } else if (field === 'last3f') {
+    const v = parseFloat(val);
+    manualHorses[i][field] = (v >= 28 && v <= 50) ? v : 0;
+  } else {
+    manualHorses[i][field] = val;
+  }
+  saveManualHorses();
+}
+const STYLE_OPTIONS = [['', '—'], ['逃げ', '逃'], ['先行', '先'], ['差し', '差'], ['追込', '追']];
+function renderManualEditor() {
+  const box = document.getElementById('manual-horse-list');
+  if (!box) return;
+  const cnt = document.getElementById('manual-count');
+  if (cnt) cnt.textContent = manualHorses.length ? '（' + manualHorses.length + '頭登録済み）' : '';
+  if (!manualHorses.length) {
+    box.innerHTML = '<div style="font-size:11px;color:var(--mut);padding:6px 0;">まだ手動登録はありません。「＋1頭追加」または下の一括生成ボタンで枠を作ってください。</div>';
+    return;
+  }
+  box.innerHTML = manualHorses.map((h, i) =>
+    '<div class="mh-row">' +
+    '<input class="mh-num" type="number" min="1" max="18" value="' + h.umaban + '" title="馬番" onchange="updateManualField(' + i + ',\'umaban\',this.value)">' +
+    '<input class="mh-waku" type="number" min="1" max="8" value="' + (h.waku || h.umaban) + '" title="枠番" onchange="updateManualField(' + i + ',\'waku\',this.value)">' +
+    '<input class="mh-name" type="text" placeholder="馬名" value="' + esc(h.name || '') + '" oninput="updateManualField(' + i + ',\'name\',this.value)">' +
+    '<input class="mh-jockey" type="text" placeholder="騎手" value="' + esc(h.jockey || '') + '" oninput="updateManualField(' + i + ',\'jockey\',this.value)">' +
+    '<input class="mh-odds" type="number" min="0" step="0.1" placeholder="オッズ" value="' + (h.odds || '') + '" oninput="updateManualField(' + i + ',\'odds\',this.value)">' +
+    '<select class="mh-style" onchange="updateManualField(' + i + ',\'style\',this.value)">' +
+      STYLE_OPTIONS.map(o => '<option value="' + o[0] + '"' + (h.style === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') +
+    '</select>' +
+    '<button class="mh-del" onclick="deleteManualHorse(' + i + ')">✕</button>' +
+    '</div>'
+  ).join('');
+}
+/* 貼付テキスト＋手動入力を馬番でマージ（手動側の入力値を優先） */
+function combinedHorses(raw) {
+  const map = new Map();
+  parseHorses(raw).forEach(h => map.set(h.umaban, h));
+  manualHorses.forEach(m => {
+    const um = parseInt(m.umaban, 10);
+    if (!(um >= 1 && um <= 18)) return;
+    if (!m.name && !(m.odds > 0) && !m.jockey) return; // 空行は無視
+    const ex = map.get(um) || {};
+    map.set(um, {
+      umaban: um,
+      name: m.name || ex.name || ('馬番' + um),
+      waku: (m.waku >= 1 && m.waku <= 8) ? m.waku : (ex.waku || um),
+      jockey: m.jockey || ex.jockey || '',
+      odds: m.odds > 0 ? m.odds : (ex.odds || 10),
+      style: m.style || ex.style || '',
+      last3f: m.last3f > 0 ? m.last3f : (ex.last3f || 0),
+      sire: m.sire || ex.sire || '',
+    });
+  });
+  return [...map.values()];
+}
+/* ---------- 自動取得トライ（公開プロキシ経由。失敗時は案内＋手動入力へ誘導） ---------- */
+let autoFetchBusy = false;
+function setShutubaAutoStatus(msg, warn) {
+  const el = document.getElementById('shutuba-auto-status');
+  if (el) { el.textContent = msg; el.style.color = warn ? '#ff9f0a' : 'var(--mut)'; }
+}
+function openShutubaInputs() {
+  const d = document.querySelector('#panel-race details.free-input');
+  if (d) d.open = true;
+  renderManualEditor();
+  document.getElementById('manual-editor')?.scrollIntoView({behavior:'smooth', block:'center'});
+}
+function stripTags(s) { return String(s || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim(); }
+/* shutubaページHTMLから出走馬行を抽出（netkeiba/JRA/Yahooのtr/td構造に対応） */
+function parseShutubaHtml(html) {
+  const horses = [];
+  const seen = new Set();
+  const push = line => {
+    if (!window.KEIBA_AI) return;
+    const h = KEIBA_AI.parseHorseLine(line);
+    if (h && !seen.has(h.umaban)) { seen.add(h.umaban); horses.push(h); }
+  };
+  // tr単位でセルを空白連結 → 馬柱行として解析
+  const rows = String(html).split(/<tr[\s>]/i);
+  rows.forEach(r => {
+    const cells = [];
+    const cre = /<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/gi;
+    let cm;
+    while ((cm = cre.exec(r))) cells.push(stripTags(cm[1]));
+    if (cells.length >= 3) push(cells.join(' '));
+  });
+  // フォールバック：タグ除去テキストを行分割
+  if (horses.length < 3) {
+    stripTags(html).split(/[\n\r]+|(?<=。)/).forEach(push);
+  }
+  return horses;
+}
+async function fetchViaProxies(url) {
+  const DEDICATED = 'https://sparkling-firefly-4550.mopfyui99201.workers.dev?url=';
+  const proxies = [
+    u => DEDICATED + encodeURIComponent(u),
+    u => 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(u),
+    u => u, // 直接（同一/許可ドメイン用）
+  ];
+  let lastErr = null;
+  for (const wrap of proxies) {
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 15000);
+      const res = await fetch(wrap(url), {signal: ctrl.signal});
+      clearTimeout(timer);
+      if (res.ok) return await res.text();
+      lastErr = new Error('HTTP ' + res.status);
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr || new Error('fetch failed');
+}
+function todayStr() { const d = new Date(); return d.getFullYear() + ('0'+(d.getMonth()+1)).slice(-2) + ('0'+d.getDate()).slice(-2); }
+async function autoFetchShutuba() {
+  if (autoFetchBusy) return;
+  autoFetchBusy = true;
+  setShutubaAutoStatus('自動取得を試行中…');
+  try {
+    const venue = venueOfRace(selectedRaceName) || document.getElementById('venue-select')?.value || '';
+    const raceNum = (selectedRaceName.match(/(\d{1,2})R/) || [])[1] || document.getElementById('race-select')?.value || '';
+    /* 1) 本日のnetkeibaレース一覧から出馬表ページIDを収集 */
+    const listUrl = 'https://race.netkeiba.com/top/race_list.html?kaisai_date=' + todayStr();
+    const listHtml = await fetchViaProxies(listUrl);
+    const ids = [...new Set([...listHtml.matchAll(/shutuba\.html\?race_id=(\d{6,})/g)].map(m => m[1]))].slice(0, 30);
+    if (!ids.length) throw new Error('race list empty');
+    /* 2) 各出馬表ページを順に取得し、対象場・頭数条件で出走馬を抽出 */
+    for (const id of ids) {
+      try {
+        const html = await fetchViaProxies('https://race.netkeiba.com/keiba/shutuba.html?race_id=' + id);
+        const title = (html.match(/<title>([^<]+)<\/title>/) || [])[1] || '';
+        // 場指定がある場合はその場のみ対象
+        if (venue && !html.includes(venue) && !title.includes(venue)) continue;
+        const horses = parseShutubaHtml(html);
+        if (horses.length < 3) continue;
+        // 馬番で正規化行を作り貼付欄へ書き戻し→通常の予想フローへ
+        const lines = horses.map(h => [h.umaban, h.name, h.style, h.jockey, h.last3f ? '上がり' + h.last3f : '', h.odds].filter(x => x !== '' && x != null).join(' ')).join('\n');
+        const ta = document.getElementById('paste-data');
+        if (ta) ta.value = lines;
+        const rn = title.replace(/\s*｜.*$/, '').replace(/^出馬表\s*/, '').trim();
+        if (rn) selectedRaceName = rn;
+        setShutubaAutoStatus('✅ ' + horses.length + '頭を自動取得しました（' + (title || id) + '）');
+        openShutubaInputs();
+        runPredict();
+        return;
+      } catch (e) { /* 次のIDへ */ }
+    }
+    throw new Error('no shutuba matched');
+  } catch (e) {
+    setShutubaAutoStatus('⚠️ サイト側のアクセス制限のため自動取得不可 → 下のリンクからコピーして貼り付けるか、手動入力してください', true);
+    openShutubaInputs();
+  } finally {
+    autoFetchBusy = false;
+  }
 }
 /* 馬ごとのスコア内訳を日本語の根拠文に変換（上位5頭分） */
 function horseFactorEvidence(horses, ctx) {
@@ -956,7 +1145,7 @@ function renderBudgetPlan(budget) {
 function autoRecalc() {
   try {
     const raw = document.getElementById('paste-data');
-    const hasData = raw && raw.value && raw.value.trim().length > 3;
+    const hasData = (raw && raw.value && raw.value.trim().length > 3) || manualHorses.some(h => h.name || h.odds > 0);
     if (selectedRaceName || hasData) runPredict();
   } catch (e) { /* 再計算失敗は無視 */ }
 }
@@ -1789,6 +1978,7 @@ buildVenues();
 renderFavorites();
 renderHistory();
 renderLearnList();
+renderManualEditor();
 onLearnCategoryChange();
 initStationSelects();
 onStationTargetChange();

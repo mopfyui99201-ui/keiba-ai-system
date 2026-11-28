@@ -140,5 +140,37 @@ const before = get('learnings').length;
 sandbox.cleanupLearnings();
 t('ノイズ2件削除', get('learnings').length === before - 2);
 
+/* --- 出馬表未読込：仮想予想は一切出ない --- */
+__EL__('paste-data').value = '';
+vm.runInContext("manualHorses = [];", sandbox);
+set('selectedRaceName','東京11R 菊花賞');
+sandbox.runPredict();
+t('未読込で警告表示', __EL__('res-race').textContent.includes('未読込'));
+t('未読込で買い目は空', __EL__('res-ticket').textContent === '-');
+t('未読込で馬柱は警告', __EL__('horse-body').innerHTML.includes('未読込'));
+t('未読込で予想データクリア', get('windowLastPred') === null);
+
+/* --- 手動エディタ：1頭ずつ入力で実予想 --- */
+vm.runInContext("manualHorses = [\n" +
+  "{umaban:1,name:'手動馬A',waku:1,jockey:'ルメール',odds:3.0,style:'差し'},\n" +
+  "{umaban:2,name:'手動馬B',waku:2,jockey:'横山武史',odds:5.0,style:'先行'},\n" +
+  "{umaban:3,name:'手動馬C',waku:3,jockey:'戸崎圭太',odds:8.0,style:'追込'},\n" +
+  "{umaban:4,name:'手動馬D',waku:4,jockey:'川田将雅',odds:12.0,style:'差し'}\n" +
+  "]; renderManualEditor();", sandbox);
+sandbox.runPredict();
+t('手動入力で予想生成', /%$/.test(__EL__('res-conf').textContent));
+t('手動馬が馬柱に表示', __EL__('horse-body').innerHTML.includes('手動馬A'));
+t('印が算出', /[◎○▲△☆]/.test(__EL__('res-marks').textContent));
+t('根拠情報が空欄でない', __EL__('res-evidence').textContent.length > 3 && !__EL__('res-evidence').textContent.startsWith('-'));
+t('エディタ一括生成関数あり', typeof get('bulkManualHorses') === 'function' && typeof get('importShutubaClipboard') === 'function' && typeof get('autoFetchShutuba') === 'function');
+t('エディタ描画', __EL__('manual-horse-list').innerHTML.includes('mh-row'));
+
+/* --- コピペ＋手動のマージ --- */
+__EL__('paste-data').value = '1 コピペ馬 4.0\n2 コピペ馬B 6.0\n3 コピペ馬C 9.0';
+vm.runInContext("manualHorses = [{umaban:2,name:'手動上書き馬',waku:2,jockey:'M',odds:7.5,style:'逃げ'}];", sandbox);
+const merged = get('combinedHorses')(documentStub.getElementById('paste-data').value);
+t('マージで3頭以上', merged.length >= 3);
+t('手動値が優先', merged.find(h => h.umaban === 2).name === '手動上書き馬');
+
 console.log(`\n=== 結果: ${pass}件PASS / ${fail}件FAIL ===`);
 process.exit(fail ? 1 : 0);

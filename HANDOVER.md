@@ -337,3 +337,12 @@ Clineが制限停止。直前の作業は「PyInstaller廃止・純正.appバン
 - `index.html`：予想タブ②と学習タブに「🔗 外部情報・出馬表リンク集」（JRA/netkeiba中央・地方/NAR/ばんえい十勝/Yahoo!競馬）を.link-gridで設置
 - `ai_engine.js` parseHorseLine全面強化：netkeiba/JRA/Yahoo丸ごとコピー対応。【タグ】除去、N枠→馬番解決、単勝/オッズ/oddsラベル優先のオッズ抽出、人気・斤量・馬体重・タイム・日付の数値をオッズ候補から除外、性齢/斤量/人気/脚質/騎手/血統を構造化取得、馬名からタグ・券種語・騎手名を除去。scoreHorsesは内訳を `h.breakdown` として保持（根拠表示用）
 - 検証: test_engine 39件/test_app_smoke 26件 全PASS、node --check OK
+
+## 3WAYハイブリッド出馬表システム（2026-11-28 追記2）
+- `autoFetchShutuba`：netkeiba本日レース一覧(race_list)→shutuba.html?race_idを公開プロキシ(専用Worker→codetabs→直接)で順次取得。場指定時はHTML内の場名でフィルタ、`parseShutubaHtml`がtr/tdセルを空白連結→KEIBA_AI.parseHorseLineへ。3頭以上取れたら正規化行を貼付欄へ書戻し→runPredictまで自動実行。全滅時は「⚠️ サイト側のアクセス制限のため自動取得不可…」を表示し貼付欄＋エディタを自動展開（エラーで固まらない）
+- `parseShutubaHtml`：`<tr`分割→`<td>/<th>`テキスト抽出の馬柱行パース＋タグ除去テキストの行分割フォールバック
+- 手動エディタ：`manualHorses`(keiba_manual_horsesに永続化)。馬番/枠番/馬名/騎手/オッズ/脚質(逃先差追)を1頭ずつ入力・馬番変更・削除。`bulkManualHorses(12/16/18)`で一括枠生成、`clearManualHorses`で全削除
+- `combinedHorses`：コピペ解析結果と手動入力を馬番でマージ（手動の非空フィールド優先）。runPredict/autoRecalcはcombinedHorses経由に変更
+- `showShutubaMissing`の文言を「自動取得または下の『出馬表コピペ貼付／手動入力』から出走馬を登録してください」に更新
+- index.html：カード②に自動取得ボタン＋#shutuba-auto-status、#manual-editor（ツールバー＋#manual-horse-list）、.mh-*グリッドCSS追加
+- 検証: test_engine 39件/test_app_smoke 38件（未読込警告/手動入力予想/マージ/関数存在を追加）全PASS

@@ -204,6 +204,13 @@ table.horse-table tr.top1 td { background: rgba(217,180,91,0.07); }
 .link-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0; }
 .link-grid a { display: block; text-align: center; font-size: 11px; padding: 8px 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; color: var(--blue); text-decoration: none; }
 .link-grid a:hover { background: var(--turf-d); color: #fff; }
+.mh-toolbar { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0; }
+.mh-toolbar button { flex: 1; min-width: 70px; font-size: 11px; padding: 7px 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; color: var(--txt); cursor: pointer; }
+.mh-toolbar button:active { background: var(--turf-d); }
+.mh-row { display: grid; grid-template-columns: 36px 30px minmax(70px, 1.2fr) minmax(55px, 1fr) 60px 48px 26px; gap: 4px; margin-bottom: 4px; align-items: center; }
+.mh-row input, .mh-row select { width: 100%; box-sizing: border-box; font-size: 12px; padding: 6px 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; color: var(--txt); }
+.mh-num, .mh-waku { text-align: center; }
+.mh-del { background: #3a1f24 !important; color: #ff9f0a !important; border-color: #5a2a30 !important; font-size: 12px; cursor: pointer; border-radius: 6px; }
 .history-box, .learn-list { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-top: 10px; font-size: 12px; max-height: 200px; overflow-y: auto; }
 .history-box div, .learn-item { padding: 6px 0; border-bottom: 1px solid #1c3325; color: var(--mut); }
 .learn-item { color: #c8d8cc; }
@@ -316,6 +323,22 @@ canvas { display: block; }
         <a href="https://keiba.yahoo.co.jp/" target="_blank" rel="noopener">🥇 Yahoo!競馬</a>
       </div>
     </details>
+    <div style="margin-top:10px;">
+      <button class="btn btn-primary btn-block" onclick="autoFetchShutuba()">🔄 出馬表・開催情報を自動取得</button>
+      <div id="shutuba-auto-status" style="font-size:11px;color:var(--mut);margin-top:4px;"></div>
+    </div>
+    <div id="manual-editor" style="margin-top:10px;">
+      <h4 style="margin-bottom:6px;">✏️ 出馬表マニュアルエディタ <span id="manual-count" style="color:var(--mut);font-weight:400;font-size:10px;"></span></h4>
+      <div class="mh-toolbar">
+        <button type="button" onclick="addManualHorse()">＋1頭追加</button>
+        <button type="button" onclick="bulkManualHorses(12)">12頭枠</button>
+        <button type="button" onclick="bulkManualHorses(16)">16頭枠</button>
+        <button type="button" onclick="bulkManualHorses(18)">18頭枠</button>
+        <button type="button" onclick="clearManualHorses()">全削除</button>
+      </div>
+      <div id="manual-horse-list"></div>
+      <div class="format-hint" style="margin-top:4px;">馬番・馬名・騎手・枠番・オッズ・脚質を1頭ずつ入力できます。コピペ解析と併用・上書きされます。</div>
+    </div>
     <div class="field" style="margin-top:10px;">
       <label>③ 予算（金額）</label>
       <div class="budget-row">
