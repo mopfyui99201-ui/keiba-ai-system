@@ -86,5 +86,26 @@ t('ブーストで順位変動の可能性', rBoost.ranked.length === horses.len
 const fr = E.filterLearning('今週の阪神は道悪で差し馬有利。上がり3Fと脚質を重視したい');
 t('filterLearning ok+factors', fr.ok && fr.factors.length >= 3);
 
+/* --- 券種指定・推奨買い目候補 --- */
+const recAll = E.buildBetCandidates(rJ.ranked, 'honmei', 'all');
+t('総合は5〜8候補', recAll.length >= 5 && recAll.length <= 8);
+t('総合は複数券種を含む', new Set(recAll.map(c => c.type)).size >= 5);
+const recTansho = E.buildBetCandidates(rJ.ranked, 'honmei', 'tansho');
+t('単勝は1頭買い目', recTansho.every(c => c.nums.length === 1 && c.type === 'tansho'));
+t('単勝は5〜8候補', recTansho.length >= 4 && recTansho.length <= 8);
+const recUmaren = E.buildBetCandidates(rJ.ranked, 'honmei', 'umaren');
+t('馬連は5〜8候補', recUmaren.length >= 5 && recUmaren.length <= 8);
+t('馬連は2頭またはボックス', recUmaren.every(c => c.box || c.nums.length === 2));
+const recUmatan = E.buildBetCandidates(rJ.ranked, 'honmei', 'umatan');
+t('馬単は順序あり2頭', recUmatan.every(c => c.ordered && c.nums.length === 2));
+const recSanren = E.buildBetCandidates(rJ.ranked, 'honmei', 'sanrenpuku');
+t('3連複は5〜8候補', recSanren.length >= 5 && recSanren.length <= 8);
+t('3連複は3頭またはボックス', recSanren.every(c => c.box || c.nums.length === 3));
+const recSanrentan = E.buildBetCandidates(rJ.ranked, 'honmei', 'sanrentan');
+t('3連単は順序あり3頭', recSanrentan.every(c => c.ordered && c.nums.length === 3));
+const recAna = E.buildBetCandidates(rN.ranked, 'ana', 'umaren');
+t('穴狙いでも馬連候補生成', recAna.length >= 4 && recAna.every(c => c.type === 'umaren'));
+t('候補にスコア/グレード/根拠', recAll.every(c => c.score > 0 && c.grade && c.reason));
+
 console.log(`\n=== 結果: ${pass}件PASS / ${fail}件FAIL ===`);
 process.exit(fail ? 1 : 0);

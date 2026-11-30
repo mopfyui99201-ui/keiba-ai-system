@@ -520,6 +520,27 @@ table.horse-table tr.top1 td { background: linear-gradient(90deg, rgba(212, 175,
 .plan-table td { padding: 7px 4px; border-bottom: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; }
 .plan-table tr.total td { border-top: 1px solid var(--line2); font-weight: 800; color: var(--gold-l); }
 
+/* 推奨買い目候補 */
+.recommend-box { margin-top: 12px; }
+.rec-head { margin-bottom: 8px; }
+.rec-title { font-size: 13px; font-weight: 800; color: var(--gold-l); letter-spacing: 0.3px; }
+.rec-sub { font-size: 11px; color: var(--mut); margin-top: 2px; font-weight: 600; }
+.rec-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--line); border-radius: 12px; background: rgba(6, 15, 10, 0.72); }
+.rec-table { width: 100%; min-width: 560px; border-collapse: collapse; font-size: 11px; }
+.rec-table th { color: var(--gold-l); font-size: 10px; font-weight: 700; padding: 8px 6px; border-bottom: 1px solid var(--line2); text-align: center; white-space: nowrap; }
+.rec-table td { padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.rec-table tr:last-child td { border-bottom: none; }
+.rec-table tr.rec-top td { background: linear-gradient(90deg, rgba(212, 175, 55, 0.12), rgba(52, 199, 123, 0.06)); }
+.rec-table tr.rec-total td { border-top: 1px solid var(--line2); font-weight: 800; color: var(--gold-l); }
+.rec-rank-cell { width: 128px; }
+.rec-rank { display: inline-block; font-size: 10px; font-weight: 800; color: #241902; background: linear-gradient(145deg, #f3dc9b, #c99a24); border-radius: 999px; padding: 3px 8px; white-space: nowrap; }
+.rec-bet-cell { text-align: left; }
+.rec-bet-line { font-weight: 800; color: var(--txt); font-size: 12px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.rec-horse { display: inline-flex; align-items: center; gap: 3px; margin-right: 6px; }
+.rec-hname { font-size: 10px; color: #d8e5da; font-weight: 700; }
+.rec-reason { font-size: 10px; color: var(--mut); margin-top: 4px; line-height: 1.45; }
+.rec-num { text-align: center; font-weight: 800; color: var(--gold-l); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
 /* 最新情報 */
 .latest-card { background: linear-gradient(165deg, var(--panel2), var(--panel)); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
 .latest-card h3 { font-size: 13px; color: var(--gold); margin-bottom: 4px; }
@@ -811,6 +832,17 @@ canvas { display: block; }
       <button type="button" class="pill" data-v="hybrid" onclick="setBetMode(this)">⚖️ ハイブリッド</button>
       <button type="button" class="pill" data-v="ana" onclick="setBetMode(this)">🎯 穴狙い</button>
     </div>
+    <span class="pill-label">賭け方（券種）指定</span>
+    <div class="pill-group" id="cond-bet">
+      <button type="button" class="pill active" data-v="all" onclick="setBetType(this)">すべて（総合）</button>
+      <button type="button" class="pill" data-v="tansho" onclick="setBetType(this)">単勝</button>
+      <button type="button" class="pill" data-v="fukusho" onclick="setBetType(this)">複勝</button>
+      <button type="button" class="pill" data-v="umaren" onclick="setBetType(this)">馬連</button>
+      <button type="button" class="pill" data-v="wide" onclick="setBetType(this)">ワイド</button>
+      <button type="button" class="pill" data-v="umatan" onclick="setBetType(this)">馬単</button>
+      <button type="button" class="pill" data-v="sanrenpuku" onclick="setBetType(this)">3連複</button>
+      <button type="button" class="pill" data-v="sanrentan" onclick="setBetType(this)">3連単</button>
+    </div>
     <div class="cond-bar-note">💡 タップするだけで指数・印・買い目が即時再計算されます</div>
   </div>
 
@@ -835,6 +867,7 @@ canvas { display: block; }
       <div class="result-item"><span class="label">資金配分：</span><span class="value ticket-money" id="res-budget" style="font-size:11px;">-</span></div>
       <div class="result-item"><span class="label">📡 根拠情報：</span><span class="value" id="res-evidence" style="font-size:11px;">-</span></div>
     </div>
+    <div id="recommend-box" class="recommend-box"></div>
     <div class="btn-row" style="margin-top:8px;">
       <button class="btn btn-copy" style="flex:1;" onclick="copyTickets()">📋 買い目をコピー</button>
       <button class="btn btn-success" style="flex:1;" onclick="answerCheck()">🏁 答え合わせ</button>
@@ -1114,8 +1147,8 @@ Android（Chrome）：︙メニュー→「ホーム画面に追加」
     </div>
   </div>
 </div>
-<script src="ai_engine.js?v=20261128"></script>
-<script src="app.js?v=202611281900"></script>
+<script src="ai_engine.js?v=20261130"></script>
+<script src="app.js?v=202611301200"></script>
 <script>(function(){try{if(sessionStorage.getItem('pv_sent'))return;sessionStorage.setItem('pv_sent','1');var ext=(location.hostname!=='localhost'&&location.hostname!=='127.0.0.1')?1:0;var u='http://localhost:8600/api/telemetry/ping?system=keiba'+'&path='+encodeURIComponent(location.pathname)+'&ext='+ext;if(navigator.sendBeacon){navigator.sendBeacon(u);}else{fetch(u,{mode:'no-cors'});}}catch(e){}})();</script>
 </body>
 </html>

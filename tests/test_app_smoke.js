@@ -149,6 +149,7 @@ t('未読込で警告表示', __EL__('res-race').textContent.includes('未読込
 t('未読込で買い目は空', __EL__('res-ticket').textContent === '-');
 t('未読込で馬柱は警告', __EL__('horse-body').innerHTML.includes('未読込'));
 t('未読込で予想データクリア', get('windowLastPred') === null);
+t('未読込で推奨候補もクリア', get('windowLastRecommendations').length === 0 && __EL__('recommend-box').innerHTML === '');
 
 /* --- 手動エディタ：1頭ずつ入力で実予想 --- */
 vm.runInContext("manualHorses = [\n" +
@@ -162,8 +163,26 @@ t('手動入力で予想生成', /%$/.test(__EL__('res-conf').textContent));
 t('手動馬が馬柱に表示', __EL__('horse-body').innerHTML.includes('手動馬A'));
 t('印が算出', /[◎○▲△☆]/.test(__EL__('res-marks').textContent));
 t('根拠情報が空欄でない', __EL__('res-evidence').textContent.length > 3 && !__EL__('res-evidence').textContent.startsWith('-'));
+t('推奨買い目候補が描画', __EL__('recommend-box').innerHTML.includes('推奨買い目候補'));
+t('総合候補は5〜8件', get('windowLastRecommendations').length >= 5 && get('windowLastRecommendations').length <= 8);
+t('総合候補は複数券種', new Set(get('windowLastRecommendations').map(c => c.type)).size >= 5);
+t('候補に配分金額', get('windowLastRecommendations').every(c => typeof c.amount === 'number'));
+t('配分合計は予算と一致', get('windowLastRecommendations').reduce((s, c) => s + c.amount, 0) === 3000);
+t('コピー文に候補と配分', get('windowLastTickets').includes('推奨買い目候補') && get('windowLastTickets').includes('円'));
 t('エディタ一括生成関数あり', typeof get('bulkManualHorses') === 'function' && typeof get('importShutubaClipboard') === 'function' && typeof get('autoFetchShutuba') === 'function');
 t('エディタ描画', __EL__('manual-horse-list').innerHTML.includes('mh-row'));
+
+/* --- 券種指定：馬連・3連単 --- */
+set('condBetType','umaren');
+sandbox.runPredict();
+t('馬連指定で馬連のみ', get('windowLastRecommendations').every(c => c.type === 'umaren'));
+t('馬連指定は5〜8候補', get('windowLastRecommendations').length >= 5 && get('windowLastRecommendations').length <= 8);
+t('馬連指定のコピー文', get('windowLastTickets').includes('馬連') && get('windowLastTickets').includes('推奨買い目候補'));
+set('condBetType','sanrentan');
+sandbox.runPredict();
+t('3連単指定は順序3頭', get('windowLastRecommendations').every(c => c.type === 'sanrentan' && c.ordered && c.nums.length === 3));
+set('condBetType','all');
+sandbox.runPredict();
 
 /* --- コピペ＋手動のマージ --- */
 __EL__('paste-data').value = '1 コピペ馬 4.0\n2 コピペ馬B 6.0\n3 コピペ馬C 9.0';

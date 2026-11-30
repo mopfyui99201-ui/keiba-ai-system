@@ -591,6 +591,216 @@ function buildTickets(ranked, mode) {
   };
 }
 
+/* ================= 5.5 券種別・推奨買い目候補 ================= */
+
+const BET_TYPE_DEFS = {
+  tansho:     {type:'tansho',     label:'単勝',   size:1, ordered:false},
+  fukusho:    {type:'fukusho',    label:'複勝',   size:1, ordered:false},
+  umaren:     {type:'umaren',     label:'馬連',   size:2, ordered:false},
+  wide:       {type:'wide',       label:'ワイド', size:2, ordered:false},
+  umatan:     {type:'umatan',     label:'馬単',   size:2, ordered:true},
+  sanrenpuku: {type:'sanrenpuku', label:'3連複',  size:3, ordered:false},
+  sanrentan:  {type:'sanrentan',  label:'3連単',  size:3, ordered:true},
+};
+const BET_TYPE_ORDER = ['tansho','fukusho','umaren','wide','umatan','sanrenpuku','sanrentan'];
+
+function clampScore(v) { return Math.max(5, Math.min(99, Math.round(v))); }
+function gradeOfScore(s) { return s >= 85 ? 'S' : s >= 70 ? 'A' : s >= 55 ? 'B' : 'C'; }
+function horseScoreOf(h) { return h && h.score != null ? h.score : 50; }
+function inferredMark(h, idx) {
+  return (h && h.mark) || (idx === 0 ? '◎' : idx === 1 ? '○' : idx === 2 ? '▲' : idx <= 4 ? '△' : '');
+}
+function memberInfos(nums, ranked) {
+  return (nums || []).map(u => {
+    const idx = ranked.findIndex(h => h.umaban === u);
+    const h = ranked[idx];
+    return {h, idx, mark: inferredMark(h, idx)};
+  }).filter(x => x.h);
+}
+function singleScore(info, mode) {
+  const h = info.h;
+  let s = horseScoreOf(h);
+  if (mode === 'ana') {
+    s += Math.min(18, Math.max(0, (h.odds || 10) - 6) * 1.7);
+  } else if (mode === 'hybrid' && (h.odds || 0) >= 10) {
+    s += 3;
+  }
+  if (info.mark === '☆') s += mode === 'ana' ? 6 : mode === 'hybrid' ? 3 : -4;
+  if (mode === 'honmei' && (h.odds || 0) > 0 && (h.odds || 0) <= 3) s += 2;
+  const bd = h.breakdown || {};
+  if ((bd.bias || 0) > 3) s += 0.8;
+  if ((bd.learn || 0) > 3) s += 0.6;
+  return clampScore(s);
+}
+function comboScore(nums, def, ranked, mode) {
+  const infos = memberInfos(nums, ranked);
+  if (!infos.length) return 50;
+  if (def.size === 1) return singleScore(infos[0], mode);
+  const posW = def.ordered
+    ? (def.size === 2 ? [0.62, 0.38] : [0.45, 0.32, 0.23])
+    : null;
+  let sum = 0, wsum = 0;
+  infos.forEach((x, i) => {
+    const w = posW ? (posW[i] || 0.2) : 1;
+    sum += horseScoreOf(x.h) * w;
+    wsum += w;
+  });
+  let s = sum / Math.max(wsum, 0.001);
+  const marks = infos.map(x => x.mark);
+  if (marks.includes('◎')) s += 4;
+  if (marks.includes('○')) s += 2;
+  if (marks.includes('☆')) s += mode === 'ana' ? 5 : mode === 'hybrid' ? 2 : -3;
+  if (mode === 'ana') {
+    const mo = Math.max.apply(null, infos.map(x => x.h.odds || 0));
+    if (mo >= 12) s += 4; else if (mo >= 8) s += 2;
+  }
+  if (mode === 'honmei') {
+    const mn = Math.min.apply(null, infos.map(x => x.h.odds || 99));
+    if (mn <= 3) s += 2;
+  }
+  infos.forEach(x => {
+    const bd = x.h.breakdown || {};
+    if ((bd.bias || 0) > 3) s += 0.8;
+    if ((bd.learn || 0) > 3) s += 0.6;
+  });
+  return clampScore(s);
+}
+function recReason(def, members, mode, box) {
+  if (box) return '点数を確保するボックス買い（全組合せをカバー）';
+  const marks = members.map(m => m.mark || '').filter(Boolean);
+  const hasHon = marks.includes('◎'), hasRen = marks.includes('○'), hasAna = marks.includes('☆');
+  const styles = [...new Set(members.map(m => m.style).filter(Boolean))];
+  const reasons = [];
+  if (def.size === 1) {
+    if (hasAna) reasons.push(mode === 'ana' ? '穴狙い：高オッズ妙味を重視' : '穴馬☆を押さえに採用');
+    else if (hasHon) reasons.push('◎本命軸：指数トップの安定候補');
+    else if (hasRen) reasons.push('○対抗：本命のカバーとして堅実');
+    else reasons.push('指数上位：分散買いの一角');
+    if ((members[0] && (members[0].odds || 0)) >= 10) reasons.push('高オッズ妙味あり');
+  } else {
+    if (hasHon && hasRen) reasons.push('◎○上位2頭の堅実フォーメーション');
+    else if (hasHon) reasons.push('◎本命軸＋相手は指数順');
+    else if (hasAna) reasons.push('穴馬☆を絡めた妙味重視');
+    else reasons.push('指数上位の組み合わせ');
+    if (def.ordered) reasons.push('予想着順どおりの順序買い');
+    if (styles.length > 1 && (styles.includes('逃げ') || styles.includes('先行')) && (styles.includes('差し') || styles.includes('追込'))) {
+      reasons.push('先行×差しの脚質バランス');
+    }
+    if (members.some(m => ((m.breakdown || {}).bias || 0) > 3)) reasons.push('コース・枠順バイアス適合');
+  }
+  return (reasons.slice(0, 2).join('＋') || '指数上位の買い目');
+}
+function makeCandidate(def, nums, box, ranked, mode) {
+  const members = memberInfos(nums, ranked).map(x => x.h);
+  const score = comboScore(nums, def, ranked, mode);
+  return {
+    type: def.type, label: def.label, nums: nums.slice(), box: !!box,
+    ordered: !!def.ordered, score, grade: gradeOfScore(score),
+    reason: recReason(def, members, mode, !!box), members,
+  };
+}
+function cmpNums(a, b) {
+  const n = Math.max(a.length, b.length);
+  for (let i = 0; i < n; i++) {
+    const d = (a[i] || 0) - (b[i] || 0);
+    if (d) return d;
+  }
+  return 0;
+}
+function cmpCandidate(a, b) {
+  return (b.score - a.score) || cmpNums(a.nums, b.nums) || a.label.localeCompare(b.label, 'ja');
+}
+function combinations(pool, k) {
+  const out = [];
+  (function rec(start, acc) {
+    if (acc.length === k) { out.push(acc.map(h => h.umaban)); return; }
+    for (let i = start; i < pool.length; i++) { acc.push(pool[i]); rec(i + 1, acc); acc.pop(); }
+  })(0, []);
+  return out;
+}
+function permutations(pool, k) {
+  const out = [];
+  const used = new Array(pool.length).fill(false);
+  (function rec(acc) {
+    if (acc.length === k) { out.push(acc.map(h => h.umaban)); return; }
+    for (let i = 0; i < pool.length; i++) {
+      if (used[i]) continue;
+      used[i] = true; acc.push(pool[i]); rec(acc); acc.pop(); used[i] = false;
+    }
+  })([]);
+  return out;
+}
+function comboPool(ranked, mode, k) {
+  const n = ranked.length;
+  if (n <= k) return ranked.slice();
+  if (mode === 'ana') {
+    const anchors = ranked.slice(0, Math.max(2, k - 3));
+    const chosen = new Set(anchors.map(h => h.umaban));
+    const values = ranked.slice(k - 3).filter(h => !chosen.has(h.umaban) && ((h.odds || 0) >= 8 || h.mark === '☆')).slice(0, 3);
+    values.forEach(h => chosen.add(h.umaban));
+    const rest = ranked.filter(h => !chosen.has(h.umaban));
+    return anchors.concat(values, rest).slice(0, k);
+  }
+  if (mode === 'hybrid') {
+    const anchors = ranked.slice(0, Math.max(3, k - 1));
+    const chosen = new Set(anchors.map(h => h.umaban));
+    const value = ranked.find(h => !chosen.has(h.umaban) && ((h.odds || 0) >= 10 || h.mark === '☆'));
+    const pool = anchors.slice();
+    if (value) pool.push(value);
+    ranked.forEach(h => { if (pool.length < k && !pool.some(x => x.umaban === h.umaban)) pool.push(h); });
+    return pool.slice(0, k);
+  }
+  return ranked.slice(0, k);
+}
+function candidatesForType(ranked, mode, def) {
+  const n = ranked.length;
+  if (def.size === 1) {
+    return ranked.map(h => makeCandidate(def, [h.umaban], false, ranked, mode))
+      .sort(cmpCandidate).slice(0, Math.min(8, n));
+  }
+  const poolSize = Math.min(n, mode === 'ana' ? 7 : 6);
+  const pool = comboPool(ranked, mode, poolSize);
+  if (pool.length < def.size) return [];
+  const combos = def.ordered ? permutations(pool, def.size) : combinations(pool, def.size);
+  let cands = combos.map(nums => makeCandidate(def, nums, false, ranked, mode)).sort(cmpCandidate).slice(0, 8);
+  if (!def.ordered && cands.length < 5 && pool.length > def.size) {
+    cands.push(makeCandidate(def, pool.map(h => h.umaban), true, ranked, mode));
+    cands.sort(cmpCandidate);
+    cands = cands.slice(0, 8);
+  }
+  return cands;
+}
+/**
+ * 指定券種（または all=総合）の推奨買い目候補を最大8件生成
+ * 戻り値: [{type,label,nums,box,ordered,score,grade,reason,members}]
+ */
+function buildBetCandidates(ranked, mode, betType) {
+  const list = (ranked || []).filter(h => h && h.umaban > 0);
+  if (list.length < 3) return [];
+  const sorted = list.slice().sort((a, b) => (b.score || 0) - (a.score || 0) || ((a.odds || 99) - (b.odds || 99)));
+  const defs = betType === 'all'
+    ? BET_TYPE_ORDER.map(k => BET_TYPE_DEFS[k])
+    : (BET_TYPE_DEFS[betType] ? [BET_TYPE_DEFS[betType]] : []);
+  if (!defs.length) return [];
+  if (betType !== 'all') return candidatesForType(sorted, mode, defs[0]).slice(0, 8);
+  const chosen = [], used = new Set(), pools = {};
+  const keyOf = c => c.type + ':' + (c.box ? 'box:' : '') + c.nums.join('-');
+  defs.forEach(def => {
+    const cands = candidatesForType(sorted, mode, def);
+    pools[def.type] = cands;
+    if (cands.length) { chosen.push(cands[0]); used.add(keyOf(cands[0])); }
+  });
+  const rest = defs.flatMap(def => (pools[def.type] || []).slice(1)).sort(cmpCandidate);
+  for (const c of rest) {
+    if (chosen.length >= 8) break;
+    const key = keyOf(c);
+    if (used.has(key)) continue;
+    if (chosen.filter(x => x.type === c.type).length >= 2) continue;
+    chosen.push(c); used.add(key);
+  }
+  return chosen.sort(cmpCandidate).slice(0, 8);
+}
+
 /* ================= 公開API ================= */
 const KEIBA_AI = {
   NOISE_WORDS, STRONG_WORDS, FACTORS, FACTOR_ORDER,
@@ -598,7 +808,7 @@ const KEIBA_AI = {
   isNoise, isResultListing, extractFactors, filterLearning,
   parseHorseLine, parseHorses,
   distBand, bandLabel, venueOf, distOf, buildContext,
-  scoreHorses, buildTickets,
+  scoreHorses, buildTickets, buildBetCandidates, BET_TYPE_DEFS, BET_TYPE_ORDER,
 };
 
 if (typeof module !== 'undefined' && module.exports) module.exports = KEIBA_AI;

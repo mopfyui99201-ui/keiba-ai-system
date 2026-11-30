@@ -356,3 +356,9 @@ Clineが制限停止。直前の作業は「PyInstaller廃止・純正.appバン
 - `evolutionLevel`/`renderEvolutionPanel`：答え合わせ数でLv.1初期AI〜Lv.MAX熟練AI＋XPバー＋8重みのデフォルト比バランスバー＋進化ログ直近5件を📊タブに表示
 - バックアップ：BACKUP_KEYSにkeiba_ai_weights/keiba_weight_log追加、復元時にaiWeights/weightLog再読込
 - 検証: test_engine 39件/test_app_smoke 43件（重み進化・Lv表示・ログ・スコア反映を追加）全PASS、weights注入で順位変動を実測確認
+
+## 賭け方（券種）指定＋推奨買い目5〜8候補（2026-11-30）
+- `index.html`：④馬場・距離・買い方パネルの買い目モード直下に「賭け方（券種）指定」ピルを追加（すべて（総合）/単勝/複勝/馬連/ワイド/馬単/3連複/3連単）。⑤AI予想結果に `#recommend-box` を追加し推奨候補テーブル用CSS（順位バッジ・枠色馬番馬名・期待度・グレード・配分）を新設。app.js/ai_engine.jsの?v=を更新
+- `ai_engine.js`：`buildBetCandidates(ranked, mode, betType)` を新設。BET_TYPE_DEFSで7券種（単勝/複勝/馬連/ワイド/馬単/3連複/3連単）を定義し、単勝系は指数上位、馬連/ワイド/3連複は組合せ、馬単/3連単は順序付きPermutationをスコアリング。穴狙い/ハイブリッドは高オッズ・☆馬をpoolへ混入。少頭数時はボックス候補で5件を確保。「すべて」は各券種トップを必ず1件含め最大8件へ厳選
+- `app.js`：`condBetType`（keiba_bet_type永続化）と `setBetType`/`syncBetTypePills` を追加しautoRecalc連動。`buildRecommendations`/`allocateRecommendationAmounts`/`renderRecommendations`/`refreshWindowTickets` を新設し、候補ごとに期待度%・グレード・配分額（100円単位・合計=予算）・1行根拠を表示。`windowLastTicketsBase`を分離し、コピー文は基本買い目＋選択券種の5〜8候補と配分を整形出力。予算変更時は配分とコピー文を即再計算。未読込時は候補・コピー対象をクリア
+- 検証: test_engine 51件/test_app_smoke 61件（券種別候補数・順序・配分合計・未読込クリアを追加）全PASS、node --check OK、git diff --check OK
