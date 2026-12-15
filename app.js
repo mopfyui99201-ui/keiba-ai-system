@@ -848,9 +848,29 @@ function showShutubaMissing() {
 /* ---------- 3WAYハイブリッド：手動出馬表エディタ ---------- */
 let manualHorses = loadJSON('keiba_manual_horses', []);
 function saveManualHorses() { saveJSON('keiba_manual_horses', manualHorses); }
+/* JRA公式 枠番割り当て（1〜18頭・8枠制）
+ * ・1〜8頭：1枠1頭（枠番＝馬番）
+ * ・9〜15頭：1枠〜(16-n)枠が1頭、(17-n)枠〜8枠が2頭
+ * ・16頭：全枠2頭
+ * ・17頭：1〜7枠2頭・8枠3頭
+ * ・18頭：1〜6枠2頭・7〜8枠3頭 */
 function defaultWaku(umaban, total) {
-  const t = Math.max(8, total || 18);
-  return Math.min(8, Math.max(1, Math.ceil((umaban || 1) * 8 / t)));
+  const n = Math.max(1, Math.min(18, total || 18));
+  const u = Math.max(1, Math.min(18, umaban || 1));
+  let w;
+  if (n <= 8) {
+    w = u;
+  } else if (n <= 15) {
+    const single = 16 - n; // 1頭枠の数（枠1〜single）
+    w = u <= single ? u : single + Math.ceil((u - single) / 2);
+  } else if (n === 16) {
+    w = Math.ceil(u / 2);
+  } else if (n === 17) {
+    w = u <= 14 ? Math.ceil(u / 2) : 8;
+  } else { // 18頭
+    w = u <= 12 ? Math.ceil(u / 2) : (u <= 15 ? 7 : 8);
+  }
+  return Math.max(1, Math.min(8, w));
 }
 function blankManualHorse(n, total) {
   return {umaban: n, name: '', waku: total ? defaultWaku(n, total) : (n <= 8 ? n : defaultWaku(n, 18)), jockey: '', odds: 0, style: '', last3f: 0, sire: ''};
@@ -1081,14 +1101,25 @@ async function importShutubaClipboard() {
 
 /* ---------- 馬柱（出走馬一覧）＆資金配分プラン ---------- */
 // JRA公式枠色（1白・2黒・3赤・4青・5黄・6緑・7橙・8桃）
+// [背景色, 文字色, 枠線色]
 const FRAME_COLORS = {
-  1: ['#f8f8f5', '#18181b'], 2: ['#18181b', '#f5f5f5'], 3: ['#d9383a', '#ffffff'],
-  4: ['#2563eb', '#ffffff'], 5: ['#eab308', '#18181b'], 6: ['#16a34a', '#ffffff'],
-  7: ['#ea580c', '#ffffff'], 8: ['#db2777', '#ffffff'],
+  1: ['#FFFFFF', '#111111', '#111111'],
+  2: ['#222222', '#FFFFFF', '#222222'],
+  3: ['#E60012', '#FFFFFF', '#E60012'],
+  4: ['#0068B7', '#FFFFFF', '#0068B7'],
+  5: ['#FFF100', '#111111', '#D9CC00'],
+  6: ['#009944', '#FFFFFF', '#009944'],
+  7: ['#F39800', '#111111', '#F39800'],
+  8: ['#F19EC2', '#111111', '#F19EC2'],
 };
 function frameColor(waku) {
   const w = (waku >= 1 && waku <= 8) ? waku : (((waku - 1) % 8) + 1);
-  return FRAME_COLORS[w] || ['#5a6a62', '#fff'];
+  return FRAME_COLORS[w] || ['#5a6a62', '#fff', '#5a6a62'];
+}
+/* 枠番バッジのインラインstyle（背景・文字・枠線をJRA公式色で適用） */
+function frameBadgeStyle(waku) {
+  const fc = frameColor(waku);
+  return 'background:' + fc[0] + ';color:' + fc[1] + ';border-color:' + (fc[2] || fc[0]) + ';';
 }
 function gradeOf(score) {
   if (score == null) return '-';
@@ -1123,7 +1154,6 @@ function renderHorseTable(horses) {
   body.innerHTML = sorted.map((h, i) => {
     const rawWaku = h.waku || h.umaban;
     const waku = (rawWaku >= 1 && rawWaku <= 8) ? rawWaku : defaultWaku(h.umaban, horses.length);
-    const fc = frameColor(waku);
     const score = h.score != null ? (hasEngine ? Math.round(h.score) : Math.round(h.score * 100)) : null;
     const pctW = score != null ? Math.max(4, Math.min(100, score)) : 0;
     const mark = h.mark || (i === 0 ? '◎' : i === 1 ? '○' : i === 2 ? '▲' : i <= 4 ? '△' : '');
@@ -1138,7 +1168,7 @@ function renderHorseTable(horses) {
     if (bd.blood >= 4) fpills.push('<span class="fpill">血統</span>');
     if (bd.learn > 0) fpills.push('<span class="fpill em">学習+' + Math.round(bd.learn) + '</span>');
     return '<tr' + (i === 0 ? ' class="top1"' : '') + '>' +
-      '<td><span class="frame-badge" style="background:' + fc[0] + ';color:' + fc[1] + ';">' + waku + '</span></td>' +
+      '<td><span class="frame-badge" style="' + frameBadgeStyle(waku) + '">' + waku + '</span></td>' +
       '<td><span class="umaban-badge">' + h.umaban + '</span></td>' +
       '<td style="text-align:left;"><div class="horse-name">' + esc(h.name || ('馬番' + h.umaban)) + '</div>' +
       '<div class="horse-sub">' + esc(h.jockey || '騎手不明') + (h.sire ? ' ・父:' + esc(h.sire) : '') + (h.last3f ? ' ・上3F:' + h.last3f : '') + '</div>' +
@@ -1256,8 +1286,7 @@ function recHorseHtml(u) {
   const h = recHorseFor(u);
   const rawWaku = h.waku || u;
   const waku = (rawWaku >= 1 && rawWaku <= 8) ? rawWaku : defaultWaku(u, (windowLastHorses || []).length);
-  const fc = frameColor(waku);
-  return '<span class="rec-horse"><span class="frame-badge" style="background:' + fc[0] + ';color:' + fc[1] + ';">' + waku + '</span>' +
+  return '<span class="rec-horse"><span class="frame-badge" style="' + frameBadgeStyle(waku) + '">' + waku + '</span>' +
     '<span class="umaban-badge">' + u + '</span><span class="rec-hname">' + esc(h.name || ('馬番' + u)) + '</span></span>';
 }
 function recBetHtml(c) {
@@ -1371,9 +1400,10 @@ function renderHistory() {
   const box = document.getElementById('history-box');
   if (!box) return;
   if (!predictionsHistory.length) { box.innerHTML = '<div>学習記録はまだありません</div>'; return; }
-  box.innerHTML = predictionsHistory.slice(-10).reverse().map(r =>
-    '<div>' + esc(new Date(r.date).toLocaleString('ja-JP')) + ' ： ' + esc(r['1st'] || '') + ' → ' + esc(r['2nd'] || '') + ' → ' + esc(r['3rd'] || '') + '</div>'
-  ).join('');
+  box.innerHTML = predictionsHistory.slice(-10).reverse().map(r => {
+    const ord = r.order ? r.order.split(',').join('→') + '着' : [r['1st'], r['2nd'], r['3rd']].join(' → ');
+    return '<div>' + esc(new Date(r.date).toLocaleString('ja-JP')) + ' ： ' + esc(ord) + '</div>';
+  }).join('');
 }
 
 /* ---------- 学習の記録 ---------- */
@@ -1475,6 +1505,7 @@ function answerCheck() {
   if (!windowLastPred) { alert('先にAI予想を実行してください'); return; }
   const area = document.getElementById('result-input-area');
   area.style.display = 'block';
+  renderFullOrderInputs();
   // 同期データから該当レースの結果を自動取得を試みる
   const key = (windowLastPred.raceName || '').replace(/（メイン）|\(メイン\)|最終/g, '').trim();
   const words = key.split(/\s+/).filter(w => w.length >= 2);
@@ -1487,14 +1518,92 @@ function answerCheck() {
   }
   if (found) {
     const e = found.detail.entries;
-    const byRank = r => (e.find(x => x.rank === r) || {});
-    document.getElementById('in-1st').value = byRank(1).umaban || '';
-    document.getElementById('in-2nd').value = byRank(2).umaban || '';
-    document.getElementById('in-3rd').value = byRank(3).umaban || '';
+    const ordered = e.filter(x => x && x.rank).sort((a, b) => a.rank - b.rank)
+      .map(x => x.umaban).filter(u => u >= 1 && u <= 18);
+    if (ordered.length >= 3) applyOrderToInputs(ordered);
+    else {
+      const byRank = r => (e.find(x => x.rank === r) || {});
+      document.getElementById('in-1st').value = byRank(1).umaban || '';
+      document.getElementById('in-2nd').value = byRank(2).umaban || '';
+      document.getElementById('in-3rd').value = byRank(3).umaban || '';
+    }
     alert('📥 同期データから結果を自動入力しました。内容を確認して「💾 結果を保存」を押してください');
   } else {
-    alert('自動取得できませんでした。実際の1着〜3着の馬番と払戻金額を入力してください');
+    alert('自動取得できませんでした。実際の全着順（1着〜最下位）の馬番と払戻金額を入力してください');
   }
+}
+/* ---------- 全着順入力（カンマ／スペース区切り一括 ＆ 順位順入力） ---------- */
+function currentRunnerCount() {
+  return Math.max(3, Math.min(18, (windowLastHorses && windowLastHorses.length) || 18));
+}
+/* テキスト → 馬番配列（着順どおり・1〜18・重複除去） */
+function parseFinishOrder(text, maxN) {
+  if (!text) return [];
+  const lim = Math.max(1, Math.min(18, maxN || 18));
+  const out = [], seen = new Set();
+  String(text).split(/[^0-9]+/).forEach(tok => {
+    if (!tok) return;
+    const u = parseInt(tok, 10);
+    if (u >= 1 && u <= lim && !seen.has(u)) { seen.add(u); out.push(u); }
+  });
+  return out;
+}
+/* 順位順の入力欄を出走頭数に応じて生成 */
+function renderFullOrderInputs() {
+  const box = document.getElementById('full-order-editor');
+  if (!box) return;
+  const n = currentRunnerCount();
+  let html = '<div style="font-size:11px;color:var(--mut);font-weight:700;margin-top:6px;">順位順入力（1着〜' + n + '着／任意）</div><div class="full-order-grid">';
+  for (let r = 1; r <= n; r++) {
+    html += '<label class="fo-cell">' + r + '着<input type="text" id="in-rank-' + r + '" inputmode="numeric" maxlength="2" placeholder="-" oninput="syncOrderFromRanks()"></label>';
+  }
+  html += '</div>';
+  box.innerHTML = html;
+}
+/* 一括入力欄 → 順位別入力欄・1〜3着欄へ反映 */
+function applyOrderInput() {
+  const el = document.getElementById('in-order');
+  if (!el) return;
+  applyOrderToInputs(parseFinishOrder(el.value, currentRunnerCount()));
+}
+function applyOrderToInputs(order) {
+  const arr = order || [];
+  const setV = (id, v) => { const e = document.getElementById(id); if (e) e.value = (v != null ? v : ''); };
+  setV('in-1st', arr[0]); setV('in-2nd', arr[1]); setV('in-3rd', arr[2]);
+  const n = currentRunnerCount();
+  for (let r = 1; r <= n; r++) setV('in-rank-' + r, arr[r - 1]);
+  const ord = document.getElementById('in-order');
+  if (ord && arr.length) ord.value = arr.join(', ');
+}
+/* 順位別入力欄 → 一括入力欄・1〜3着欄へ反映 */
+function syncOrderFromRanks() {
+  const n = currentRunnerCount();
+  const order = [];
+  for (let r = 1; r <= n; r++) {
+    const e = document.getElementById('in-rank-' + r);
+    const u = e ? parseInt(e.value, 10) : NaN;
+    if (u >= 1 && u <= 18) order.push(u);
+  }
+  const setV = (id, v) => { const e = document.getElementById(id); if (e) e.value = (v != null ? v : ''); };
+  setV('in-1st', order[0]); setV('in-2nd', order[1]); setV('in-3rd', order[2]);
+  const ord = document.getElementById('in-order');
+  if (ord) ord.value = order.join(', ');
+}
+/* 入力欄から全着順を取得（順位別優先 → 一括 → 1〜3着） */
+function readFinishOrder() {
+  const n = currentRunnerCount();
+  const fromRanks = [];
+  for (let r = 1; r <= n; r++) {
+    const e = document.getElementById('in-rank-' + r);
+    const u = e ? parseInt(e.value, 10) : NaN;
+    if (u >= 1 && u <= 18) fromRanks.push(u);
+  }
+  if (fromRanks.length >= 3) return fromRanks;
+  const ord = document.getElementById('in-order');
+  const fromBulk = parseFinishOrder(ord ? ord.value : '', 18);
+  if (fromBulk.length >= 3) return fromBulk;
+  const g = id => parseInt((document.getElementById(id) || {}).value, 10);
+  return [g('in-1st'), g('in-2nd'), g('in-3rd')].filter(u => u >= 1 && u <= 18);
 }
 /* 予想と実着順を照合して反省学習レコードを保存（手動/自動共通） */
 /* ---------- AI重み進化エンジン（強化学習） ---------- */
@@ -1507,27 +1616,31 @@ function clampWeight(k, v) {
   const d = AI_WEIGHT_DEFAULTS[k] || 1;
   return Math.max(d * 0.4, Math.min(d * 2.5, Math.round(v * 100) / 100));
 }
-/* 実際の1-3着馬のスコア内訳を分析し、予想を外した/的中した要因に応じて重みを更新 */
-function updateWeights(horseData, actualTop3, raceName) {
-  if (!horseData || !horseData.length || !actualTop3 || !actualTop3.length) return null;
+/* 実際の着順（全着順対応・1着=1.0〜下位ほど小さい係数）を分析し、予想を外した/的中した要因に応じて重みを更新 */
+function updateWeights(horseData, actualOrder, raceName) {
+  if (!horseData || !horseData.length || !actualOrder || !actualOrder.length) return null;
   const avg = {};
   FIELD_KEYS.forEach(k => { avg[k] = horseData.reduce((s, h) => s + ((h.b && h.b[k]) || 0), 0) / horseData.length; });
   const before = Object.assign({}, aiWeights);
   const alpha = 0.05;
+  /* 着順による学習重み（全着順を反映）：1着=1.0 / 2着=0.8 / 3着=0.6 / 4着=0.4 / 5着=0.25 / 6着以降=0.1 */
+  const posWeight = i => i === 0 ? 1.0 : i === 1 ? 0.8 : i === 2 ? 0.6 : i === 3 ? 0.4 : i === 4 ? 0.25 : 0.1;
+  const finishers = actualOrder.slice(0, 8);
+  const wsum = finishers.reduce((s, _, i) => s + posWeight(i), 0);
   FIELD_KEYS.forEach(k => {
-    let diff = 0, cnt = 0;
-    actualTop3.forEach(u => {
+    if (!wsum) return;
+    let diff = 0;
+    finishers.forEach((u, i) => {
       const h = horseData.find(x => x.u === u);
-      if (h && h.b) { diff += ((h.b[k] || 0) - avg[k]); cnt++; }
+      if (h && h.b) diff += ((h.b[k] || 0) - avg[k]) * posWeight(i);
     });
-    if (!cnt) return;
-    const d = diff / cnt;
+    const d = diff / wsum;
     if (Math.abs(d) < 0.8) return; // 場平均並みなら変化なし
     const old = aiWeights[k] || AI_WEIGHT_DEFAULTS[k];
     aiWeights[k] = clampWeight(k, old * (1 + (d > 0 ? 1 : -1) * alpha * Math.min(1.5, Math.abs(d) / 8)));
   });
-  /* オッズ妙味ルール: 高オッズ馬の好走があれば穴妙味を強化・市場支持を微減 */
-  const longshotHit = actualTop3.some(u => { const h = horseData.find(x => x.u === u); return h && h.o >= 10; });
+  /* オッズ妙味ルール: 上位3着以内に高オッズ馬の好走があれば穴妙味を強化・市場支持を微減 */
+  const longshotHit = actualOrder.slice(0, 3).some(u => { const h = horseData.find(x => x.u === u); return h && h.o >= 10; });
   if (longshotHit) {
     aiWeights.oddsEdge = clampWeight('oddsEdge', (aiWeights.oddsEdge || AI_WEIGHT_DEFAULTS.oddsEdge) * 1.04);
     aiWeights.market = clampWeight('market', (aiWeights.market || AI_WEIGHT_DEFAULTS.market) * 0.985);
@@ -1603,9 +1716,10 @@ function renderEvolutionPanel() {
     }
   }
 }
-function recordReflection(pred, a1, a2, a3, payout, auto) {
+function recordReflection(pred, a1, a2, a3, payout, auto, fullOrder) {
   const invested = pred.budget || 3000;
   const p = pred.top || pred.predTop3 || [];
+  const order = (fullOrder && fullOrder.length >= 3) ? fullOrder.slice(0, 18) : [a1, a2, a3];
   const hits = {
     umaren:    (a1 === p[0] && a2 === p[1]) || (a1 === p[1] && a2 === p[0]),
     umatan:    a1 === p[0] && a2 === p[1],
@@ -1618,14 +1732,29 @@ function recordReflection(pred, a1, a2, a3, payout, auto) {
   if (a1 !== p[0]) lessons.push('本命馬(' + p[0] + '番)が1着にならず→人気馬過剰評価の補正が必要');
   if (![a1,a2,a3].some(n => p.includes(n))) lessons.push('3着内に予想馬なし→穴馬・差し馬の重み付けを強化');
   else if (a3 === p[2] && a1 !== p[0]) lessons.push('3着は的中圏内→上位評価は概ね正しく着順の入れ替わりに注意');
+  /* 全着順の順位変動・着差を反映（予想指数順位 vs 実着順の乖離を分析） */
+  if (order.length > 3 && Array.isArray(pred.horseData) && pred.horseData.length) {
+    const scored = pred.horseData.slice().sort((x, y) => (y.s || 0) - (x.s || 0));
+    const prMap = new Map(); scored.forEach((h, i) => prMap.set(h.u, i + 1));
+    let surge = null;
+    order.slice(0, 6).forEach((u, idx) => {
+      const pr = prMap.get(u);
+      const gain = pr != null ? pr - (idx + 1) : 0;
+      if (gain >= 4 && (!surge || gain > surge.gain)) surge = {u, pr, actual: idx + 1, gain};
+    });
+    if (surge) lessons.push('全着順分析：' + surge.u + '番が予想' + surge.pr + '位→実' + surge.actual + '着と激走（展開・コース・脚質バイアスの再評価）');
+    const anchorPos = p[0] ? order.indexOf(p[0]) : -1;
+    if (p[0] && anchorPos >= 5) lessons.push('全着順分析：本命' + p[0] + '番が' + (anchorPos + 1) + '着に沈没→本命評価と相手関係を再点検');
+  }
   if (anyHit) lessons.push('的中あり→この予想パターンを継続学習');
   if (!lessons.length) lessons.push('僅差の結果→微調整レベル');
   const lesson = lessons.join('／');
   const raceName = pred.raceName || pred.race || '';
+  const orderTxt = order.length > 3 ? '実着順 ' + order.join('→') + ' / ' : '実際 ' + a1 + '→' + a2 + '→' + a3 + '着 / ';
   const rec = {
     id: Date.now(), date: new Date().toISOString(), auto: !!auto,
     race: raceName, venue: pred.venue || venueOfRace(raceName),
-    predTop3: p, actualTop3: [a1,a2,a3], invested, payout, profit,
+    predTop3: p, actualTop3: [a1,a2,a3], actualOrder: order, invested, payout, profit,
     hits, anyHit, lesson,
     resultOnly: !!pred.resultOnly,
   };
@@ -1635,32 +1764,33 @@ function recordReflection(pred, a1, a2, a3, payout, auto) {
   learnings.push({
     id: Date.now() + 1, category: cat, categoryLabel: LEARN_CATEGORIES[cat] ? LEARN_CATEGORIES[cat].label : cat,
     venue: rec.venue || '（指定なし）', race: rec.race,
-    text: '【答え合わせ ' + (auto ? '自動' : '') + new Date().toLocaleDateString('ja-JP') + '】実際 ' + a1 + '→' + a2 + '→' + a3 + '着 / ' + lesson + (payout ? ' / 払戻' + payout + '円' : ''),
+    text: '【答え合わせ ' + (auto ? '自動' : '') + new Date().toLocaleDateString('ja-JP') + '】' + orderTxt + lesson + (payout ? ' / 払戻' + payout + '円' : ''),
     date: new Date().toISOString(),
   });
   saveJSON('keiba_learnings', learnings);
-  predictionsHistory.push({date: new Date().toISOString(), '1st': String(a1), '2nd': String(a2), '3rd': String(a3), tickets: pred.tickets || windowLastTickets, payout, auto: !!auto});
+  predictionsHistory.push({date: new Date().toISOString(), '1st': String(a1), '2nd': String(a2), '3rd': String(a3), order: order.join(','), tickets: pred.tickets || windowLastTickets, payout, auto: !!auto});
   saveJSON('keiba_predictions', predictionsHistory);
   renderLearnList(); renderHistory(); renderLearningGraph(); renderEvolutionPanel();
-  const weightFeedback = updateWeights(pred.horseData, [a1, a2, a3], raceName);
+  const weightFeedback = updateWeights(pred.horseData, order, raceName);
   const hitTxt = [hits.umaren && '馬連', hits.umatan && '馬単', hits.sanrenpuku && '3連複', hits.sanrentan && '3連単'].filter(Boolean).join('・') || '不的中';
   return {rec, hitTxt, profit, lesson, weightFeedback};
 }
 function saveAnswerCheck() {
-  const a1 = parseInt(document.getElementById('in-1st').value, 10);
-  const a2 = parseInt(document.getElementById('in-2nd').value, 10);
-  const a3 = parseInt(document.getElementById('in-3rd').value, 10);
   const payout = parseInt((document.getElementById('in-payout').value || '0').replace(/[^\d]/g, ''), 10) || 0;
-  if (!(a1 > 0 && a2 > 0 && a3 > 0)) { alert('1着〜3着の馬番を入力してください'); return; }
+  const order = readFinishOrder();
+  const a1 = order[0], a2 = order[1], a3 = order[2];
+  if (!(a1 > 0 && a2 > 0 && a3 > 0)) { alert('1着〜3着（可能なら全着順）の馬番を入力してください'); return; }
   const pred = windowLastPred;
   if (!pred) { alert('先にAI予想を実行してください'); return; }
-  const r = recordReflection(pred, a1, a2, a3, payout, false);
+  const r = recordReflection(pred, a1, a2, a3, payout, false, order);
   pendingPreds = pendingPreds.filter(pp => pp.raceName !== r.rec.race);
   saveJSON('keiba_pending_preds', pendingPreds);
   const wfb = r.weightFeedback ? '\n🧬 AI重み進化: ' + r.weightFeedback : '';
   alert((r.rec.anyHit ? '🎉 的中！（' + r.hitTxt + '）' : '😢 不的中') + '\n収支: ' + (r.profit >= 0 ? '+' : '') + r.profit + '円\n💡 ' + r.lesson + wfb +
     (r.rec.resultOnly ? '\n（結果のみ登録：出馬表なしのため重みは未更新）' : ''));
-  ['in-1st','in-2nd','in-3rd','in-payout'].forEach(id => document.getElementById(id).value = '');
+  ['in-1st','in-2nd','in-3rd','in-payout','in-order'].forEach(id => { const e = document.getElementById(id); if (e) e.value = ''; });
+  const n = currentRunnerCount();
+  for (let rk = 1; rk <= n; rk++) { const e = document.getElementById('in-rank-' + rk); if (e) e.value = ''; }
 }
 /* ---------- 過去レース答え合わせ・AI育成トレーニング ---------- */
 /* 結果テキストから1-3着の馬番を抽出（「1着 5」「① 5番」等） */
@@ -1686,16 +1816,21 @@ function runTrainingCheck() {
   const race = (document.getElementById('tr-race')?.value || '').trim();
   const shutuba = (document.getElementById('tr-shutuba')?.value || '').trim();
   const resultText = (document.getElementById('tr-result')?.value || '').trim();
+  const orderText = (document.getElementById('tr-order')?.value || '').trim();
   let a1 = parseInt(document.getElementById('tr-1')?.value, 10);
   let a2 = parseInt(document.getElementById('tr-2')?.value, 10);
   let a3 = parseInt(document.getElementById('tr-3')?.value, 10);
   const payout = parseInt((document.getElementById('tr-payout')?.value || '0').replace(/[^\d]/g, ''), 10) || 0;
-  // 結果テキストから馬番を自動補完
-  if (resultText) {
+  // 全着順（一括入力）／結果テキストから馬番を自動補完
+  let fullOrder = orderText ? parseFinishOrder(orderText, 18) : [];
+  if (fullOrder.length >= 3) {
+    if (!a1) a1 = fullOrder[0]; if (!a2) a2 = fullOrder[1]; if (!a3) a3 = fullOrder[2];
+  } else if (resultText) {
     const parsed = parseResultTop3(resultText);
     if (parsed) { if (!a1) a1 = parsed[0]; if (!a2) a2 = parsed[1]; if (!a3) a3 = parsed[2]; }
   }
-  if (!(a1 > 0 && a2 > 0 && a3 > 0)) { alert('1着〜3着の馬番を入力してください（結果テキストを貼れば自動抽出も可能です）'); return; }
+  if (!(a1 > 0 && a2 > 0 && a3 > 0)) { alert('1着〜3着の馬番を入力してください（全着順の一括入力・結果テキストの貼付でも可）'); return; }
+  if (fullOrder.length < 3) fullOrder = [a1, a2, a3];
   const status = document.getElementById('tr-status');
   const say = m => { if (status) status.textContent = m; };
 
@@ -1723,7 +1858,7 @@ function runTrainingCheck() {
     horseData: hasShutuba ? horseData : undefined,
     resultOnly: !hasShutuba,
   };
-  const r = recordReflection(pred, a1, a2, a3, payout, false);
+  const r = recordReflection(pred, a1, a2, a3, payout, false, fullOrder);
   const msg = (r.rec.anyHit ? '🎉 的中！（' + r.hitTxt + '）' : (r.rec.resultOnly ? '📝 結果を登録' : '😢 不的中')) +
     '\n収支: ' + (r.profit >= 0 ? '+' : '') + r.profit + '円' +
     (r.weightFeedback ? '\n🧬 AI重み進化: ' + r.weightFeedback : '') +

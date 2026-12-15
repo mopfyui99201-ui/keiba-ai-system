@@ -427,9 +427,39 @@ function buildContext(opts) {
 /* 予想アルゴリズムの重み係数（デフォルト）。答え合わせ学習でlocalStorage側が更新し opts.weights で注入される */
 const DEFAULT_WEIGHTS = { market: 30, bias: 15, last3f: 15, jockey: 5, blood: 8, learn: 25, include: 5, oddsEdge: 2 };
 
+/* 買い目モード別の予想アルゴリズム・プロファイル。
+ * モードごとにスコアリング重み付けと軸馬/相手馬の選定基準を明確に分離する。
+ *  weights: DEFAULT_WEIGHTS(または学習済み重み)に乗じる係数（モードで予想の質感を変える）
+ *  value:   オッズ妙味（高オッズ加点）の強さ。anaで最大、honmeiでは加点なし
+ *  axis:    軸(◎)選定の性格（popular=人気裏付け重視 / balanced=指数と妙味の中間 / value=妙味・穴重視）
+ *  pick:    wide=相手の厚み、anaRange=☆穴馬として確保するオッズ帯
+ */
+const MODE_PROFILES = {
+  honmei: {
+    label: '本命軸', desc: '総合指数・勝率・人気裏付け（オッズ上位）を最重視した堅実な本命軸',
+    weights: { market: 1.7, bias: 0.7, last3f: 1.15, jockey: 1.1, blood: 0.85, learn: 0.85, include: 1.0, oddsEdge: 0.15 },
+    value: 0, axis: 'popular', pick: { wide: 2, anaRange: [8, 30] },
+  },
+  hybrid: {
+    label: 'ハイブリッド', desc: '総合指数と期待値（オッズ妙味）のバランスを取り、上位人気＋中穴を組む',
+    weights: { market: 1.05, bias: 1.15, last3f: 1.0, jockey: 1.0, blood: 1.0, learn: 1.1, include: 1.0, oddsEdge: 0.6 },
+    value: 4, axis: 'balanced', pick: { wide: 3, anaRange: [6, 40] },
+  },
+  ana: {
+    label: '穴狙い（大穴）', desc: '人気薄（高オッズ）×展開・コース・脚質バイアス×学習済み5要素一致を最重視した高配当狙い',
+    weights: { market: 0.35, bias: 1.9, last3f: 0.85, jockey: 1.25, blood: 1.3, learn: 1.5, include: 1.0, oddsEdge: 1.3 },
+    value: 7, axis: 'value', pick: { wide: 4, anaRange: [10, 99] },
+  },
+};
+function modeProfile(mode) { return MODE_PROFILES[mode] || MODE_PROFILES.honmei; }
+
 function scoreHorses(horses, ctx, opts) {
   opts = opts || {};
   const W = Object.assign({}, DEFAULT_WEIGHTS, opts.weights || {});
+  const mode = opts.mode || 'honmei';
+  const MP = modeProfile(mode);
+  const mw = MP.weights;
+  const biasCap = W.bias * mw.bias;
   const boost = opts.boost || {};
   const topicBoost = opts.topicBoost || {};
   const include = opts.include || new Set();
@@ -441,8 +471,8 @@ function scoreHorses(horses, ctx, opts) {
   const paceBias = frontRatio <= 0.25 ? 'slow' : frontRatio >= 0.5 ? 'high' : 'mid';
 
   // オッズ → 市場支持度（0-1に正規化）
-  const imps = horses.map(h => 1 / Math.max(h.odds || 10, 1.01));
-  const maxImp = Math.max.apply(null, imps);
+  const imps = horses.map(h => 1 / Math.max(Number(h.odds) > 0 ? Number(h.odds) : 10, 1.01));
+  const maxImp = Math.max(1e-9, Math.max.apply(null, imps.length ? imps : [1]));
 
   // 上がり3Fの相対評価
   const with3f = horses.filter(h => h.last3f > 0);
@@ -455,8 +485,8 @@ function scoreHorses(horses, ctx, opts) {
 
   const ranked = horses.map(h => {
     const bd = {};
-    // 1) 市場支持度（重み W.market）
-    const market = W.market * ((1 / Math.max(h.odds || 10, 1.01)) / maxImp);
+    // 1) 市場支持度（重み W.market×モード係数。honmeiで人気裏付けを最重視）
+    const market = W.market * mw.market * ((1 / Math.max(Number(h.odds) > 0 ? Number(h.odds) : 10, 1.01)) / maxImp);
     bd.market = Math.round(market * 10) / 10;
     // 2) コース/枠/脚質バイアス 最大30点（中央±5→±30、NARは±15程度に抑制）
     const waku = h.waku || h.umaban;
@@ -484,26 +514,26 @@ function scoreHorses(horses, ctx, opts) {
     if (ctx.venue === '札幌' && (ctx.trackCond === '稍重' || ctx.trackCond === '重' || ctx.trackCond === '不良')) {
       if (h.style === '差し' || h.style === '追込') condPts += 1;
     }
-    // バイアス点を30点満点に正規化（おおよそ±6を±30に）
+    // バイアス点をモード別上限に正規化（anaは展開・コース・脚質バイアスを最重視）
     const biasRaw = (framePts + stylePts + condPts);
-    const bias = Math.max(-W.bias, Math.min(W.bias, biasRaw * 2.2));
+    const bias = Math.max(-biasCap, Math.min(biasCap, biasRaw * 2.2));
     bd.bias = Math.round(bias * 10) / 10;
-    // 3) 上がり3F指数 最大15点
+    // 3) 上がり3F指数
     let f3 = 0;
     if (h.last3f > 0) {
       f3 = max3f > min3f
-        ? W.last3f * (1 - (h.last3f - min3f) / (max3f - min3f))
-        : W.last3f * Math.max(0, Math.min(1, (46 - h.last3f) / 12));
+        ? W.last3f * mw.last3f * (1 - (h.last3f - min3f) / (max3f - min3f))
+        : W.last3f * mw.last3f * Math.max(0, Math.min(1, (46 - h.last3f) / 12));
       // NARダートは上がりの重みを半減
       if (ctx.surface === 'dirt' && !ctx.isBanei) f3 *= 0.6;
     }
     bd.last3f = Math.round(f3 * 10) / 10;
-    // 4) 騎手ボーナス 最大5点
+    // 4) 騎手ボーナス
     let jk = 0;
     if (h.jockey && hitAny(h.jockey, JOCKEY_WORDS)) jk = 3;
     else if (h.jockey) jk = 1;
-    bd.jockey = Math.round(jk * (W.jockey / 5) * 10) / 10;
-    // 5) 血統適性 最大8点
+    bd.jockey = Math.round(jk * (W.jockey / 5) * mw.jockey * 10) / 10;
+    // 5) 血統適性
     let blood = 0;
     if (h.sire) {
       const keys = ctx.isBanei ? ['banei']
@@ -512,14 +542,18 @@ function scoreHorses(horses, ctx, opts) {
       if (keys.some(k => SIRE_TABLE[k] && SIRE_TABLE[k].indexOf(h.sire) !== -1)) blood = 8;
       else if (SIRE_WORDS.indexOf(h.sire) !== -1) blood = 2;
     }
-    bd.blood = Math.round(blood * (W.blood / 8) * 10) / 10;
-    // 6) 学習ブースト（最大25点相当を重み W.learn でスケール）
+    bd.blood = Math.round(blood * (W.blood / 8) * mw.blood * 10) / 10;
+    // 6) 学習ブースト（学習済み5要素ファクター。anaは一致を最重視）
     const lb = Math.min(boost[h.umaban] || 0, 5) * 3;
     const tb = Math.min(topicBoost[h.umaban] || 0, 4) * 2.5;
-    bd.learn = Math.round((lb + tb) * (W.learn / 25) * 10) / 10;
+    bd.learn = Math.round((lb + tb) * (W.learn / 25) * mw.learn * 10) / 10;
+    // 7) オッズ妙味（期待値）: モード別。anaは高オッズを強く加点、honmeiは加点なし
+    const oddsVal = Math.min(45, Math.max(1.01, Number(h.odds) > 0 ? Number(h.odds) : 10));
+    const valuePts = MP.value * Math.max(0, Math.log(oddsVal) / Math.LN2 - 1);
+    bd.value = Math.round(valuePts * 10) / 10;
     // 生スコア合計
-    h._raw = market + Math.max(-W.bias, Math.min(W.bias, bias)) + f3 + bd.jockey + bd.blood + bd.learn +
-      (include.has(h.umaban) ? W.include : 0) + (h.odds >= 15 ? W.oddsEdge : 0);
+    h._raw = market + Math.max(-biasCap, Math.min(biasCap, bias)) + f3 + bd.jockey + bd.blood + bd.learn + valuePts +
+      (include.has(h.umaban) ? W.include * mw.include : 0);
     h._bd = bd;
     h._pace = paceBias;
     return h;
@@ -533,20 +567,18 @@ function scoreHorses(horses, ctx, opts) {
     delete h._bd; delete h._raw;
   });
   ranked.sort((a, b) => b.score - a.score || a.odds - b.odds);
-  // 印付け
+  // 印付け（モード別スコアで並ぶため、モードごとに印が劇的に変化する）
   const markOf = idx => idx === 0 ? '◎' : idx === 1 ? '○' : idx === 2 ? '▲' : idx <= 4 ? '△' : '';
   ranked.forEach((h, i) => { h.mark = markOf(i); });
-  // ☆特注穴馬: 6位以下でオッズ8倍以上のうち指数最高、または穴狙いモード時は上位穴馬
-  const mode = opts.mode || 'honmei';
-  let ana = null;
-  const candidates = ranked.filter(h => !h.mark && h.odds >= 8);
-  if (candidates.length) ana = candidates[0];
-  if (mode === 'ana' && !ana) {
-    const mid = ranked.filter(h => h.odds >= 5 && h.odds < 30).sort((a, b) => b.score - a.score);
-    if (mid.length) ana = mid[0];
+  // ☆特注穴馬: モード別オッズ帯から指数上位を穴馬として確保（anaは軸格上げ候補）
+  const anaLo = MP.pick.anaRange[0], anaHi = MP.pick.anaRange[1];
+  let ana = ranked.filter(h => !h.mark && (h.odds || 0) >= anaLo && (h.odds || 0) <= anaHi)
+    .sort((a, b) => b.score - a.score)[0] || null;
+  if (!ana && mode === 'ana') {
+    ana = ranked.filter(h => !h.mark && (h.odds || 0) >= 5).sort((a, b) => b.score - a.score)[0] || null;
   }
   if (ana) ana.mark = '☆';
-  return {ranked, pace: paceBias, ana};
+  return {ranked, pace: paceBias, ana, mode, profile: MP};
 }
 
 /* ================= 5. 買い目生成 ================= */
@@ -556,38 +588,54 @@ function scoreHorses(horses, ctx, opts) {
  * ranked: scoreHorsesのranked, mode: 'honmei'|'hybrid'|'ana'
  * 戻り値 {marks, tansho, umaren, wide, umatan, sanrenpuku, sanrentan, detail}
  */
+function joinPair(a, b) { return [a, b].sort((x, y) => x - y).join('-'); }
+
 function buildTickets(ranked, mode) {
   mode = mode || 'honmei';
+  const MP = modeProfile(mode);
   const byMark = m => ranked.find(h => h.mark === m);
-  const hon = byMark('◎'), ren = byMark('○'), tan = byMark('▲');
+  const hon = byMark('◎'), ren = byMark('○'), tan = byMark('▲'), ana = byMark('☆');
   const take = m => ranked.filter(h => h.mark === m).map(h => h.umaban);
   const marks = ranked.filter(h => h.mark).map(h => h.mark + h.umaban + '番').join(' ');
-  const ana = byMark('☆');
   const d = take('△');
+  const n = ranked.length;
   const core = [hon, ren, tan].filter(Boolean).map(h => h.umaban);
-  const widePool = ranked.slice(0, mode === 'ana' ? 7 : 5).map(h => h.umaban);
+
+  // モード別に相手の厚み・穴の絡め方を変える
+  const wideSize = MP.pick.wide;
+  const poolSize = Math.min(n, mode === 'ana' ? 7 : mode === 'hybrid' ? 6 : 4);
+  const widePool = ranked.slice(0, poolSize).map(h => h.umaban);
 
   const tansho = hon ? [hon.umaban] : [];
   const umaren = [];
-  if (hon && ren) umaren.push([hon.umaban, ren.umaban].sort((a,b)=>a-b).join('-'));
-  if (hon && tan) umaren.push([hon.umaban, tan.umaban].sort((a,b)=>a-b).join('-'));
-  if (mode !== 'honmei' && ana && ren) umaren.push([ren.umaban, ana.umaban].sort((a,b)=>a-b).join('-'));
+  if (hon && ren) umaren.push(joinPair(hon.umaban, ren.umaban));
+  if (hon && tan) umaren.push(joinPair(hon.umaban, tan.umaban));
+  if (mode !== 'honmei' && ana && ren) umaren.push(joinPair(ren.umaban, ana.umaban));
+  if (mode === 'ana' && hon && ana) umaren.push(joinPair(hon.umaban, ana.umaban));
+  if (mode === 'hybrid' && hon && d.length) umaren.push(joinPair(hon.umaban, d[0]));
   const wide = [];
-  if (hon) widePool.filter(u => u !== hon.umaban).slice(0, mode === 'ana' ? 3 : 2)
-    .forEach(u => wide.push([Math.min(hon.umaban,u), Math.max(hon.umaban,u)].join('-')));
-  if (mode !== 'honmei' && ana && ren) wide.push([Math.min(ren.umaban,ana.umaban), Math.max(ren.umaban,ana.umaban)].join('-'));
+  if (hon) widePool.filter(u => u !== hon.umaban).slice(0, wideSize)
+    .forEach(u => wide.push(joinPair(hon.umaban, u)));
+  if (mode !== 'honmei' && ana && ren) wide.push(joinPair(ren.umaban, ana.umaban));
+  if (mode === 'ana' && ana) {
+    ranked.slice(0, 5).filter(h => h.umaban !== ana.umaban).slice(0, 2)
+      .forEach(h => wide.push(joinPair(ana.umaban, h.umaban)));
+  }
   const umatan = core.length >= 2 ? core[0] + '→' + core.slice(1).join('→') : '';
   const sanrenpuku = [];
-  if (core.length >= 3) sanrenpuku.push(core.slice(0, 3).sort((a,b)=>a-b).join(','));
+  if (core.length >= 3) sanrenpuku.push(core.slice(0, 3).slice().sort((a, b) => a - b).join(','));
   if (mode !== 'honmei' && ana && core.length >= 2) {
-    sanrenpuku.push([core[0], core[1], ana.umaban].sort((a,b)=>a-b).join(','));
+    sanrenpuku.push([core[0], core[1], ana.umaban].sort((a, b) => a - b).join(','));
   }
-  if (mode === 'hybrid' && d.length) sanrenpuku.push([core[0], d[0], ana ? ana.umaban : core[2] || d[0]].sort((a,b)=>a-b).join(','));
+  if (mode === 'ana' && ana && core.length >= 1 && d.length) {
+    sanrenpuku.push([core[0], ana.umaban, d[0]].sort((a, b) => a - b).join(','));
+  }
+  if (mode === 'hybrid' && d.length) sanrenpuku.push([core[0], d[0], ana ? ana.umaban : core[2] || d[0]].sort((a, b) => a - b).join(','));
   const sanrentan = core.length >= 3 ? core.join('→') : '';
   return {
     marks, tansho, umaren, wide, umatan, sanrenpuku, sanrentan,
     ana: ana ? ana.umaban : 0,
-    detail: {hon: hon && hon.umaban, ren: ren && ren.umaban, tan: tan && tan.umaban},
+    detail: {hon: hon && hon.umaban, ren: ren && ren.umaban, tan: tan && tan.umaban, axis: hon && hon.umaban, mode},
   };
 }
 
@@ -619,23 +667,35 @@ function memberInfos(nums, ranked) {
 }
 function singleScore(info, mode) {
   const h = info.h;
+  const MP = modeProfile(mode);
   let s = horseScoreOf(h);
+  const odds = h.odds || 0;
   if (mode === 'ana') {
-    s += Math.min(18, Math.max(0, (h.odds || 10) - 6) * 1.7);
-  } else if (mode === 'hybrid' && (h.odds || 0) >= 10) {
-    s += 3;
+    // 穴狙い: 高オッズ妙味を最重視
+    s += Math.min(30, Math.max(0, odds - 5) * 2.2);
+    if (odds >= 30) s += 4; else if (odds >= 15) s += 2;
+  } else if (mode === 'hybrid') {
+    // ハイブリッド: 中穴（やや妙味）を評価
+    if (odds >= 10) s += 5; else if (odds >= 6) s += 2;
+  } else {
+    // 本命軸: 人気上位（低オッズ）を強く評価、高オッズは抑制
+    if (odds > 0 && odds <= 3) s += 5;
+    else if (odds > 0 && odds <= 6) s += 2;
+    else if (odds >= 25) s -= 8;
+    else if (odds >= 15) s -= 4;
   }
-  if (info.mark === '☆') s += mode === 'ana' ? 6 : mode === 'hybrid' ? 3 : -4;
-  if (mode === 'honmei' && (h.odds || 0) > 0 && (h.odds || 0) <= 3) s += 2;
+  if (info.mark === '☆') s += mode === 'ana' ? 8 : mode === 'hybrid' ? 3 : -5;
   const bd = h.breakdown || {};
-  if ((bd.bias || 0) > 3) s += 0.8;
-  if ((bd.learn || 0) > 3) s += 0.6;
+  if ((bd.bias || 0) > 3) s += MP.value > 3 ? 1.4 : 0.8;
+  if ((bd.learn || 0) > 3) s += MP.value > 3 ? 1.2 : 0.6;
+  if ((bd.value || 0) > 5) s += 1.2;
   return clampScore(s);
 }
 function comboScore(nums, def, ranked, mode) {
   const infos = memberInfos(nums, ranked);
   if (!infos.length) return 50;
   if (def.size === 1) return singleScore(infos[0], mode);
+  const MP = modeProfile(mode);
   const posW = def.ordered
     ? (def.size === 2 ? [0.62, 0.38] : [0.45, 0.32, 0.23])
     : null;
@@ -649,19 +709,24 @@ function comboScore(nums, def, ranked, mode) {
   const marks = infos.map(x => x.mark);
   if (marks.includes('◎')) s += 4;
   if (marks.includes('○')) s += 2;
-  if (marks.includes('☆')) s += mode === 'ana' ? 5 : mode === 'hybrid' ? 2 : -3;
+  if (marks.includes('☆')) s += mode === 'ana' ? 7 : mode === 'hybrid' ? 2 : -4;
+  const oddsList = infos.map(x => x.h.odds || 0);
+  const mo = Math.max.apply(null, oddsList);
+  const mn = Math.min.apply(null, oddsList.filter(o => o > 0).length ? oddsList.filter(o => o > 0) : [99]);
   if (mode === 'ana') {
-    const mo = Math.max.apply(null, infos.map(x => x.h.odds || 0));
+    // 穴狙い: 高オッズ（高配当）を積極評価
+    if (mo >= 30) s += 7; else if (mo >= 15) s += 5; else if (mo >= 8) s += 2;
+  } else if (mode === 'hybrid') {
     if (mo >= 12) s += 4; else if (mo >= 8) s += 2;
-  }
-  if (mode === 'honmei') {
-    const mn = Math.min.apply(null, infos.map(x => x.h.odds || 99));
-    if (mn <= 3) s += 2;
+  } else {
+    // 本命軸: 人気裏付け（低オッズ）を評価し、中穴以上は妙味薄として抑制
+    if (mn <= 3) s += 3; else if (mn <= 6) s += 1;
+    if (mo >= 20) s -= 5; else if (mo >= 12) s -= 2;
   }
   infos.forEach(x => {
     const bd = x.h.breakdown || {};
-    if ((bd.bias || 0) > 3) s += 0.8;
-    if ((bd.learn || 0) > 3) s += 0.6;
+    if ((bd.bias || 0) > 3) s += MP.value > 3 ? 1.4 : 0.8;
+    if ((bd.learn || 0) > 3) s += MP.value > 3 ? 1.2 : 0.6;
   });
   return clampScore(s);
 }
@@ -804,7 +869,7 @@ function buildBetCandidates(ranked, mode, betType) {
 /* ================= 公開API ================= */
 const KEIBA_AI = {
   NOISE_WORDS, STRONG_WORDS, FACTORS, FACTOR_ORDER,
-  VENUE_BIAS, DEFAULT_BIAS, DEFAULT_WEIGHTS, SIRE_TABLE, SIRE_WORDS, JOCKEY_WORDS, STYLE_WORDS,
+  VENUE_BIAS, DEFAULT_BIAS, DEFAULT_WEIGHTS, MODE_PROFILES, modeProfile, SIRE_TABLE, SIRE_WORDS, JOCKEY_WORDS, STYLE_WORDS,
   isNoise, isResultListing, extractFactors, filterLearning,
   parseHorseLine, parseHorses,
   distBand, bandLabel, venueOf, distOf, buildContext,

@@ -328,6 +328,13 @@ select:focus, .text-input:focus { outline: none; border-color: var(--gold); box-
   font-size: 13px;
 }
 .correction-row label { font-size: 11px; color: var(--mut); align-self: center; font-weight: 700; }
+.full-order-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); gap: 6px; margin-top: 6px; }
+.fo-cell { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--mut); font-weight: 700; }
+.fo-cell input {
+  width: 100%; min-width: 0; min-height: 40px; padding: 7px 8px;
+  background: rgba(6, 17, 11, 0.85); border: 1px solid var(--line);
+  border-radius: 9px; color: var(--txt); font-size: 13px; text-align: center;
+}
 details.free-input { margin-top: 8px; }
 details.free-input summary {
   min-height: 44px;
@@ -695,6 +702,19 @@ canvas { display: block; }
   .evo-w-row { grid-template-columns: 112px 1fr 42px; font-size: 10px; }
 }
 @media (min-width: 900px) { .app-container { max-width: 720px; } }
+
+/* ===== EQUUS AI VIP 誘導カード（閲覧者サイト→iOSアプリ） ===== */
+.vip-promo-card { background: linear-gradient(160deg, rgba(30,52,38,.9), rgba(8,18,12,.95)); border: 1px solid var(--line2); border-radius: 16px; padding: 16px; margin-top: 12px; box-shadow: 0 8px 30px rgba(212,175,55,.1); }
+.vip-promo-card .vp-kicker { font-size: 10px; letter-spacing: .3em; color: var(--gold); font-weight: 800; }
+.vip-promo-card h3 { font-size: 16px; color: var(--gold-l); margin: 4px 0 4px; }
+.vip-promo-card .vp-sub { font-size: 11px; color: var(--mut); margin-bottom: 10px; }
+.vip-compare { width: 100%; border-collapse: collapse; font-size: 11px; margin-bottom: 12px; }
+.vip-compare th, .vip-compare td { padding: 7px 6px; border-bottom: 1px solid var(--line); text-align: center; color: #d7e6da; }
+.vip-compare th { color: var(--mut); font-size: 10px; }
+.vip-compare td:first-child, .vip-compare th:first-child { text-align: left; }
+.vip-compare .vip-col { color: var(--gold-l); font-weight: 700; }
+.vip-promo-cta { display: block; text-align: center; text-decoration: none; background: linear-gradient(180deg, var(--gold-l), var(--gold)); color: #1a1206; font-weight: 800; font-size: 13px; border-radius: 12px; padding: 12px; }
+.vip-promo-note { font-size: 10px; color: var(--mut); text-align: center; margin-top: 8px; }
 </style>
 </head>
 <body>
@@ -876,12 +896,17 @@ canvas { display: block; }
       <button class="btn btn-primary btn-block" onclick="shareResult()">📤 的中・AI成長実績をシェア用にコピー</button>
     </div>
     <div id="result-input-area" style="margin-top:8px;display:none;">
+      <div class="field" style="margin-bottom:6px;">
+        <label style="font-size:11px;">全着順を一括入力（着順に馬番をカンマ／スペース区切り・1着〜最下位）</label>
+        <input type="text" id="in-order" class="text-input" placeholder="例：3 1 7 5 2 8 4 6 …（1着〜最下位）" oninput="applyOrderInput()">
+      </div>
       <div class="correction-row">
         <label>1着：</label><input type="text" id="in-1st" placeholder="馬番">
         <label>2着：</label><input type="text" id="in-2nd" placeholder="馬番">
         <label>3着：</label><input type="text" id="in-3rd" placeholder="馬番">
         <label>払戻：</label><input type="text" id="in-payout" placeholder="円">
       </div>
+      <div id="full-order-editor"></div>
       <div class="btn-row" style="margin-top:6px;">
         <button class="btn btn-success btn-block" onclick="saveAnswerCheck()">💾 結果を保存してAIに反省学習させる</button>
       </div>
@@ -902,6 +927,23 @@ canvas { display: block; }
   <div class="card">
     <h3>💰 資金配分プラン（推定払戻つき）</h3>
     <div id="budget-plan"><p style="font-size:11px;color:var(--mut);">予想実行後に券種別の最適配分と想定払戻を表示します</p></div>
+  </div>
+
+  <div class="vip-promo-card">
+    <div class="vp-kicker">EQUUS AI ／ PRIVATE PREDICTION TERMINAL</div>
+    <h3>👑 EQUUS AI VIPで予想をフル解放</h3>
+    <div class="vp-sub">Web版の無料ツールで予想を確認したら、iPhoneアプリ（EQUUS AI）でVIP機能をお楽しみください。</div>
+    <table class="vip-compare">
+      <tr><th></th><th>FREE</th><th class="vip-col">👑 VIP</th></tr>
+      <tr><td>AI予想の実行</td><td>1日3レースまで</td><td class="vip-col">無制限</td></tr>
+      <tr><td>買い目候補</td><td>第1〜第2候補</td><td class="vip-col">全8候補を解放</td></tr>
+      <tr><td>買い目モード</td><td>本命軸のみ</td><td class="vip-col">ハイブリッド/穴狙い解放</td></tr>
+      <tr><td>5大ファクター詳細スコア</td><td>🔒 ロック</td><td class="vip-col">全頭の内訳を解放</td></tr>
+      <tr><td>資金配分（ケリー基準）最適計算</td><td>🔒 ロック</td><td class="vip-col">最適配分・想定払戻</td></tr>
+      <tr><td>全着順AI反省学習</td><td>1〜3着のみ</td><td class="vip-col">全着順を学習に反映</td></tr>
+    </table>
+    <a class="vip-promo-cta" href="https://apps.apple.com/jp/search?term=EQUUS%20AI" target="_blank" rel="noopener">App Store で EQUUS AI を入手</a>
+    <div class="vip-promo-note">基本無料 ／ VIP 月額980円・年額7,890円（App内課金）</div>
   </div>
 
   <details class="card" style="padding:6px 14px;">
@@ -1069,6 +1111,10 @@ canvas { display: block; }
       <label>2着：</label><input type="text" id="tr-2" placeholder="馬番">
       <label>3着：</label><input type="text" id="tr-3" placeholder="馬番">
       <label>払戻：</label><input type="text" id="tr-payout" placeholder="円">
+    </div>
+    <div class="field" style="margin-top:6px;">
+      <label>全着順（任意：着順に馬番をカンマ／スペース区切り・1着〜最下位）</label>
+      <input type="text" id="tr-order" class="text-input" placeholder="例：4 1 2 8 5 3 11 …（1着〜最下位）">
     </div>
     <div class="btn-row" style="margin-top:8px;">
       <button class="btn btn-primary btn-block" onclick="runTrainingCheck()">🧬 答え合わせしてAIを進化させる</button>

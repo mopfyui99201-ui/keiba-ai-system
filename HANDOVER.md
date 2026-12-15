@@ -362,3 +362,18 @@ Clineが制限停止。直前の作業は「PyInstaller廃止・純正.appバン
 - `ai_engine.js`：`buildBetCandidates(ranked, mode, betType)` を新設。BET_TYPE_DEFSで7券種（単勝/複勝/馬連/ワイド/馬単/3連複/3連単）を定義し、単勝系は指数上位、馬連/ワイド/3連複は組合せ、馬単/3連単は順序付きPermutationをスコアリング。穴狙い/ハイブリッドは高オッズ・☆馬をpoolへ混入。少頭数時はボックス候補で5件を確保。「すべて」は各券種トップを必ず1件含め最大8件へ厳選
 - `app.js`：`condBetType`（keiba_bet_type永続化）と `setBetType`/`syncBetTypePills` を追加しautoRecalc連動。`buildRecommendations`/`allocateRecommendationAmounts`/`renderRecommendations`/`refreshWindowTickets` を新設し、候補ごとに期待度%・グレード・配分額（100円単位・合計=予算）・1行根拠を表示。`windowLastTicketsBase`を分離し、コピー文は基本買い目＋選択券種の5〜8候補と配分を整形出力。予算変更時は配分とコピー文を即再計算。未読込時は候補・コピー対象をクリア
 - 検証: test_engine 51件/test_app_smoke 61件（券種別候補数・順序・配分合計・未読込クリアを追加）全PASS、node --check OK、git diff --check OK
+
+## 2026-12-15 4点改修：買い目モード分離・全着順入力・JRA枠色・FREE/VIP差別化
+
+### 1. 買い目モード（本命軸/ハイブリッド/穴狙い）アルゴリズム明確化
+- `ai_engine.js`：`MODE_PROFILES`（honmei/hybrid/ana）を新設。modeごとに市場・バイアス・オッズ妙味・5要素一致の重み付けと軸/相手選定ロジックを分離し、`scoreHorses`/`buildBetCandidates`/`buildRecommendations`へ反映。本命軸＝総合指数・勝率・オッズ上位の堅実本命、ハイブリッド＝指数×妙味の均衡、穴狙い＝高オッズ×展開/コース/脚質バイアス×学習5要素一致を最重視。モード切替タップで印・買い目・資金配分が即変化
+
+### 2. 結果入力の全着順対応
+- `app.js`：`parseFinishOrder(text,maxN)`（カンマ/スペース区切り一括）＋順位順入力欄を新設。出走頭数ぶんの全着順を保存し、`analyzeResult`に1着=1.0〜下位段階減衰（2着0.8/3着0.6/4着0.4/5着0.25/6着以降0.1）で反映。予想指数順位→実着順の激走/沈没など順位変動もAI反省学習ログへ反映
+
+### 3. 枠番・馬番カラーのJRA公式化
+- `app.js`：出走頭数別のJRA枠番割り当て（1〜18頭・8枠制：16頭以上は8枠から3頭ずつ、15頭は7・8枠が2頭ずつ等）と公式枠色テーブルを実装。1枠#FFFFFF/黒・2枠#222222/白・3枠#E60012/白・4枠#0068B7/白・5枠#FFF100/黒・6枠#009944/白・7枠#F39800/黒・8枠#F19EC2/黒。「2枠が緑」「6枠が赤」の枠色ズレを修正
+
+### 4. FREE/VIP差別化（EQUUS AI誘導）
+- `index.html`：資金配分カード直後にEQUUS AI VIP比較表＋App Store誘導カード（.vip-promo-card）を追加。FREE＝AI予想1日3レース/買い目候補は第1〜第2候補/本命軸のみ、VIP＝無制限・全8候補・穴狙いモード・5大ファクター詳細スコア・資金配分（ケリー基準）最適計算・全着順AI反省学習を解放として明示
+- 検証: test_engine 51件/test_app_smoke 61件 全PASS、node --check OK、git diff --check OK。GitHub Pages反映（origin/main）
